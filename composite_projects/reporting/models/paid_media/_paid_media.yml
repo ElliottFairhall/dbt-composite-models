@@ -1,0 +1,184 @@
+version: 2
+
+models:
+
+  - name: dt_campaign_performance
+    description: "Daily paid media performance of each campaign, with its budget, bid strategy and ad account: delivery, spend, conversions, revenue and video views. Grain: one row per date_key, platform_key, campaign_key, account_key. Dynamic table in the reporting project; reads dim_date, fact_ad_performance_daily__paid_media, dim_ad_campaign, dim_ad_account__paid_media."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: report_date
+        description: "Full date."
+      - name: platform
+        description: "Platform identifier (first-class reporting dimension)"
+      - name: platform_key
+        description: "FK to PAID_MEDIA.DIM_AD_PLATFORM Text hash in the composite models; -1 when unknown."
+      - name: campaign_key
+        description: "FK to PAID_MEDIA.DIM_AD_CAMPAIGN Text hash in the composite models; -1 when unknown."
+      - name: campaign_id
+        description: "Business identifier of the ad campaign; used to find `campaign_key`."
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: objective
+        description: "Campaign objective"
+      - name: campaign_status
+        description: "Status."
+      - name: budget_daily
+        description: "Daily budget amount"
+      - name: bid_strategy
+        description: "Bid strategy"
+      - name: account_key
+        description: "FK to PAID_MEDIA.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+      - name: account_name
+        description: "Ad account display name"
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: active_ad_count
+        description: "Number of distinct ad key."
+      - name: impressions
+        description: "Total impressions."
+      - name: clicks
+        description: "Total clicks."
+      - name: spend
+        description: "Total spend."
+      - name: conversions
+        description: "Total conversions."
+      - name: conversion_value
+        description: "Total conversion value."
+      - name: reach
+        description: "Total reach."
+      - name: video_views
+        description: "Total video views."
+      - name: video_completions
+        description: "Total video completions."
+      - name: ctr
+        description: "0 when total impressions is 0 and not (total clicks is empty), otherwise total clicks divided by total impressions."
+      - name: cpc
+        description: "0 when total clicks is 0 and not (total spend is empty), otherwise total spend divided by total clicks."
+      - name: cpm
+        description: "0 when total impressions is 0 and not ((total spend multiplied by 1000) is empty), otherwise (total spend multiplied by 1000) divided by total impressions."
+      - name: cpa
+        description: "0 when total conversions is 0 and not (total spend is empty), otherwise total spend divided by total conversions."
+      - name: roas
+        description: "0 when total spend is 0 and not (total conversion value is empty), otherwise total conversion value divided by total spend."
+      - name: budget_utilisation_rate
+        description: "0 when budget daily is 0 and not (total spend is empty), otherwise total spend divided by budget daily."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_creative_performance
+    description: "Daily paid media performance of each advert and its creative: headline, call to action, delivery, spend, conversions and revenue. Grain: one row per date_key, platform, ad_key. Dynamic table in the reporting project; reads dim_date, fact_ad_performance_daily__paid_media, dim_ad__paid_media, dim_ad_campaign, dim_ad_account__paid_media."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: report_date
+        description: "Full date."
+      - name: platform
+        description: "Platform identifier (first-class reporting dimension)"
+      - name: campaign_key
+        description: "FK to PAID_MEDIA.DIM_AD_CAMPAIGN Text hash in the composite models; -1 when unknown."
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: ad_key
+        description: "FK to PAID_MEDIA.DIM_AD Text hash in the composite models; -1 when unknown."
+      - name: ad_id
+        description: "Ad natural key (denormalised for deduplication)"
+      - name: ad_name
+        description: "Ad display name"
+      - name: adset_name
+        description: "Ad set/group name (denormalised)"
+      - name: creative_type
+        description: "Creative format: image | video | carousel | collection | responsive | text | app"
+      - name: headline
+        description: "Primary headline text"
+      - name: cta
+        description: "Call-to-action label"
+      - name: ad_status
+        description: "Status."
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: impressions
+        description: "Total impressions"
+      - name: clicks
+        description: "Total link clicks"
+      - name: spend
+        description: "Total spend in account currency"
+      - name: conversions
+        description: "Total tracked conversions"
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: reach
+        description: "Unique users reached"
+      - name: video_views
+        description: "Total video views"
+      - name: video_completions
+        description: "Total video play-to-completions"
+      - name: ctr
+        description: "Click-through rate: DIV0(CLICKS, IMPRESSIONS)"
+      - name: cpc
+        description: "Cost per click: DIV0(SPEND, CLICKS)"
+      - name: cpm
+        description: "Cost per mille: DIV0(SPEND * 1000, IMPRESSIONS)"
+      - name: cpa
+        description: "Cost per acquisition: DIV0(SPEND, CONVERSIONS)"
+      - name: roas
+        description: "Return on ad spend: DIV0(CONVERSION_VALUE, SPEND)"
+      - name: video_completion_rate
+        description: "Video completion rate: DIV0(VIDEO_COMPLETIONS, VIDEO_VIEWS)"
+      - name: rolling_7d_impressions
+        description: "Impressions over the day and the 6 days before it, for the same campaign, platform, creative type and currency."
+      - name: rolling_7d_spend
+        description: "Spend over the day and the 6 days before it, for the same campaign, platform, creative type and currency."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_paid_media_platform_summary
+    description: "Paid media by platform, currency and month: delivery, spend, conversions and revenue, with each platform's share of spend and revenue. Grain: one row per report_month, platform, currency. View in the reporting project; reads dim_ad_platform, fact_ad_performance_daily__paid_media, dim_ad_account__paid_media."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: platform
+        description: "Short code of the advertising platform."
+      - name: platform_display_name
+        description: "Platform display name."
+      - name: platform_category
+        description: "Kind of advertising the platform sells: search or social."
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: impressions
+        description: "Total impressions"
+      - name: clicks
+        description: "Total link clicks"
+      - name: spend
+        description: "Total spend in account currency"
+      - name: conversions
+        description: "Total tracked conversions"
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: active_campaigns
+        description: "Active campaigns."
+      - name: active_ads
+        description: "Active ads."
+      - name: ctr
+        description: "Click-through rate: DIV0(CLICKS, IMPRESSIONS)"
+      - name: cpc
+        description: "Cost per click: DIV0(SPEND, CLICKS)"
+      - name: cpm
+        description: "Cost per mille: DIV0(SPEND * 1000, IMPRESSIONS)"
+      - name: cpa
+        description: "Cost per acquisition: DIV0(SPEND, CONVERSIONS)"
+      - name: roas
+        description: "Return on ad spend: DIV0(CONVERSION_VALUE, SPEND)"
+      - name: spend_share
+        description: "0 when None is 0 and not (spend is empty), otherwise spend divided by None."
+      - name: revenue_share
+        description: "0 when None is 0 and not (conversion value is empty), otherwise conversion value divided by None."
+      - name: spend_share_pct
+        description: "0 when None is 0 and not (spend is empty), otherwise spend divided by None multiplied by 100, rounded."
+      - name: revenue_share_pct
+        description: "0 when None is 0 and not (conversion value is empty), otherwise conversion value divided by None multiplied by 100, rounded."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

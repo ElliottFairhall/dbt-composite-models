@@ -1,0 +1,92 @@
+version: 2
+
+models:
+  - name: dq_metrics
+    description: Quality measures recorded by `dbt run-operation record_dq_metrics`, one row per model and per column.
+    columns:
+      - name: run_id
+        description: "dbt invocation that recorded the row."
+      - name: metric_date
+        description: "Day the row was recorded; a day's rows are replaced when the operation runs again."
+      - name: table_name
+        description: "The model measured."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: column_name
+        description: "The column measured; empty on the row for the whole table."
+      - name: total_records
+        description: "Rows in the model, leaving out the unknown member."
+      - name: null_count
+        description: "Rows where the column is empty."
+      - name: completeness_pct
+        description: "Share of rows with a value; scored only for required columns."
+      - name: invalid_count
+        description: "Rows breaking one of the model's rules for the column."
+      - name: validity_pct
+        description: "Share of rows passing the rules."
+      - name: duplicate_count
+        description: "Feed rows that did not become a row of the model."
+      - name: uniqueness_pct
+        description: "Model rows as a share of feed rows, or of distinct keys."
+      - name: orphaned_records
+        description: "Fact rows still waiting for a linked record."
+      - name: consistency_pct
+        description: "Share of fact rows with every link resolved."
+      - name: freshness_hours
+        description: "Hours since the newest load."
+      - name: overall_dq_score
+        description: "Mean of the components that apply; empty when none do."
+      - name: dq_status
+        description: "PASS, WARN, FAIL, or INFO when nothing is scored."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["PASS", "WARN", "FAIL", "INFO"]}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row was recorded."
+  - name: dq_scores
+    description: The latest score and status for each table, with its freshness and the change in rows since the run before.
+    data_tests:
+      - dq_no_failing_tables:
+          config: {severity: warn}
+      - dq_no_volume_drop:
+          config: {severity: warn}
+    columns:
+      - name: table_name
+        description: "The model."
+        data_tests:
+          - unique:
+              config: {severity: warn}
+          - not_null:
+              config: {severity: warn}
+      - name: metric_date
+        description: "Day of the latest recorded run."
+      - name: total_records
+        description: "Rows in the model at that run."
+      - name: previous_records
+        description: "Rows at the run before."
+      - name: row_change_pct
+        description: "Change in rows since the run before."
+      - name: duplicate_count
+        description: "Feed rows that did not become a row of the model."
+      - name: waiting_for_a_record
+        description: "Fact rows still waiting for a linked record."
+      - name: freshness_hours
+        description: "Hours since the newest load."
+      - name: columns_checked
+        description: "Columns recorded for the model."
+      - name: columns_scored
+        description: "Columns that carry a score."
+      - name: invalid_values
+        description: "Values breaking a rule, across the columns."
+      - name: worst_column_score
+        description: "The lowest column score."
+      - name: table_score
+        description: "The lower of the table score and the worst column score."
+      - name: table_status
+        description: "PASS, WARN, FAIL or INFO from table_score and the thresholds."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["PASS", "WARN", "FAIL", "INFO"]}
+              config: {severity: warn}

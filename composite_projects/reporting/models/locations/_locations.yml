@@ -1,0 +1,77 @@
+version: 2
+
+models:
+
+  - name: dt_location_performance
+    description: "Location targets by location, month and target type, with the thresholds and the earliest and latest target dates. Grain: one row per location_key, year, month_number, target_type, target_subtype, target_currency_code. Dynamic table in the reporting project; reads dim_date, fact_location_target, dim_location."
+    columns:
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: region
+        description: "Geographic region"
+      - name: location_type
+        description: "Type (Restaurant, Cafe, Bar, Food Truck, Ghost Kitchen, Quick Service)"
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: quarter_number
+        description: "Quarter number (1-4)"
+      - name: target_type
+        description: "Target type (Sales, Labour Hours, COGS, NPS)"
+      - name: target_subtype
+        description: "Subtype (Daily, Weekly, Monthly)"
+      - name: target_currency_code
+        description: "Currency for monetary targets"
+      - name: target_record_count
+        description: "Number of rows with location target key."
+      - name: total_target_value
+        description: "Total target value."
+      - name: avg_target_value
+        description: "Average target value."
+      - name: min_target_value
+        description: "Lowest target value."
+      - name: max_target_value
+        description: "Highest target value."
+      - name: threshold_lower
+        description: "Lowest threshold lower."
+      - name: threshold_upper
+        description: "Highest threshold upper."
+      - name: earliest_effective_date
+        description: "Earliest effective start date."
+      - name: latest_effective_date
+        description: "Latest effective end date, or '9999-12-31' when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_store_performance_weekly
+    description: "Weekly sales of each store: revenue, transactions, units sold, revenue per square foot and average transaction value. Grain: one row per report_week, location_name. Dynamic table in the reporting project; reads fact_order, dim_location."
+    columns:
+      - name: report_week
+        description: "Report week."
+      - name: location_name
+        description: "Location name"
+      - name: city
+        description: "City"
+      - name: region
+        description: "Geographic region"
+      - name: square_footage
+        description: "Total square footage"
+      - name: total_revenue
+        description: "Total revenue."
+      - name: transaction_count
+        description: "Transaction count."
+      - name: units_sold
+        description: "Units sold."
+      - name: revenue_per_sqft
+        description: "0 when square footage is 0 and not (total revenue is empty), otherwise total revenue divided by square footage."
+      - name: avg_transaction_value
+        description: "0 when transaction count is 0 and not (total revenue is empty), otherwise total revenue divided by transaction count."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

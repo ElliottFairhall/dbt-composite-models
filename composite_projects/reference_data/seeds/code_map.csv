@@ -1,0 +1,61 @@
+code_set,source_value,standard_value
+scenario,ACT,Actual
+scenario,BUD,Budget
+scenario,FCST,Forecast
+gl_account_type,Cost of Goods Sold,Cost of Sales
+gl_account_type,Other Income,Income
+stock_movement_type,101,Receipt
+stock_movement_type,122,Supplier Return
+stock_movement_type,201,Issue
+stock_movement_type,261,Production Consumption
+stock_movement_type,301,Transfer Out
+stock_movement_type,551,Write-off
+stock_movement_type,601,Sale
+stock_movement_type,701,Adjustment
+order_channel,In-Store,POS
+order_channel,Web,Online
+order_status,Canceled,Cancelled
+subscription_event_type,customer.subscription.created,Started
+subscription_event_type,customer.subscription.updated,Changed
+subscription_event_type,customer.subscription.deleted,Cancelled
+subscription_event_type,subscription_created,Started
+subscription_event_type,subscription_changed,Changed
+subscription_event_type,subscription_cancelled,Cancelled
+subscription_event_type,subscription_reactivated,Reactivated
+work_order_status,CRTD,Planned
+work_order_status,REL,Released
+work_order_status,TECO,Completed
+work_order_status,CLSD,Closed
+inspection_result,Accepted,Pass
+inspection_result,Rejected,Fail
+project_status,Won,Active
+project_status,Closed,Completed
+project_billing_type,T&M,Time and Materials
+project_billing_type,Fixed Price,Fixed Fee
+timesheet_status,Pending Approval,Submitted
+timesheet_status,Billed,Invoiced
+milestone_status,Done,Complete
+milestone_status,Late,Delayed
+contract_status,Executed,Active
+contract_status,Lapsed,Expired
+obligation_status,Pending,Open
+obligation_status,Missed,Breached
+contract_event_type,Variation,Amended
+contract_event_type,Extension,Renewed
+work_item_status,To Do,Not Started
+work_item_status,Backlog,Not Started
+work_item_status,Doing,In Progress
+work_item_status,Code Review,In Review
+work_item_status,On Hold,Blocked
+work_item_status,Complete,Done
+work_item_status,Closed,Done
+work_item_status,Won't Do,Cancelled
+work_priority,Lowest,Low
+work_priority,Normal,Medium
+work_priority,Highest,Urgent
+work_priority,Critical,Urgent
+work_item_type,Sub-task,Subtask
+work_item_type,Feature,Story
+work_item_type,Defect,Bug
+sprint_status,Future,Planned
+sprint_status,Closed,Completed

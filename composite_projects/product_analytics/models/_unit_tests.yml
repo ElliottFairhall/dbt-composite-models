@@ -1,0 +1,22 @@
+version: 2
+
+unit_tests:
+  - name: experiment_uplift_against_the_control
+    description: "Conversion by variant and the uplift over the control, leaving out assignments deleted at source."
+    model: fact_experiment_result
+    given:
+      - input: ref('fact_experiment_assignment')
+        rows:
+          - {experiment_key: x, variant_name: A, is_control: true, is_converted: true, conversion_value: 10, is_deleted: false}
+          - {experiment_key: x, variant_name: A, is_control: true, is_converted: false, conversion_value: 0, is_deleted: false}
+          - {experiment_key: x, variant_name: A, is_control: true, is_converted: false, conversion_value: 0, is_deleted: false}
+          - {experiment_key: x, variant_name: A, is_control: true, is_converted: false, conversion_value: 0, is_deleted: false}
+          - {experiment_key: x, variant_name: B, is_control: false, is_converted: true, conversion_value: 30, is_deleted: false}
+          - {experiment_key: x, variant_name: B, is_control: false, is_converted: true, conversion_value: 30, is_deleted: false}
+          - {experiment_key: x, variant_name: B, is_control: false, is_converted: true, conversion_value: 30, is_deleted: true}
+          - {experiment_key: x, variant_name: B, is_control: false, is_converted: false, conversion_value: 0, is_deleted: false}
+          - {experiment_key: x, variant_name: B, is_control: false, is_converted: false, conversion_value: 0, is_deleted: false}
+    expect:
+      rows:
+        - {variant_name: A, users: 4, conversions: 1, conversion_rate: 0.25, value_per_user: 2.5, relative_uplift: null}
+        - {variant_name: B, users: 4, conversions: 2, conversion_rate: 0.5, value_per_user: 15, relative_uplift: 1.0}

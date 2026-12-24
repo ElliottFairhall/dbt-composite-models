@@ -1,0 +1,1555 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_account
+    description: "History of the account: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_account."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_account')}}}]
+  - name: dim_account
+    description: "CRM Account dimension (SCD2) for B2B customer accounts, prospects, and partners. Links to REFERENCE_DATA.DIM_CUSTOMER via ACCOUNT_ID for unified customer view. Supports account hierarchies and territory management. dbt composite model: Type 2 dimension; key account_key is a hash of the business key (account_id); feed INTEGRATED_DB.SALES_CRM.stg_dim_account."
+    config:
+      meta:
+        dq:
+          key: account_key
+          required: [account_key, account_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: account_key}
+    columns:
+      - name: territory_key
+        description: "FK to DIM_TERRITORY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_territory'), field: territory_key}
+      - name: account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: account_owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (account owner/sales rep) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (if account has customer record) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: parent_account_key
+        description: "FK to parent account (for account hierarchies) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_durable_key}
+              config: {where: "parent_account_key <> '-1'"}
+      - name: account_durable_key
+        description: "The same for every version of one account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "Source load timestamp of this version (set by dbt)"
+      - name: account_id
+        description: "Account ID in the CRM"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "account_key <> '-1'"}
+      - name: account_name
+        description: "Account name"
+      - name: account_type
+        description: "Account type (Customer, Prospect, Partner, Competitor)"
+      - name: industry
+        description: "Industry vertical"
+      - name: sub_industry
+        description: "Industry sub-category"
+      - name: account_tier
+        description: "Account tier (Enterprise, Mid-Market, SMB)"
+      - name: account_segment
+        description: "Business segment"
+      - name: company_size_range
+        description: "Employee count range (1-10, 11-50, 51-200, 201-1000, 1001+)"
+      - name: annual_revenue
+        description: "Annual revenue"
+      - name: revenue_currency
+        description: "ISO 4217 currency code"
+      - name: number_of_employees
+        description: "Employee count"
+      - name: website
+        description: "Company website URL"
+      - name: phone
+        description: "Main phone number"
+      - name: fax
+        description: "Fax number"
+      - name: billing_street
+        description: "Billing address street"
+      - name: billing_city
+        description: "Billing city"
+      - name: billing_state
+        description: "Billing state/province"
+      - name: billing_postal_code
+        description: "Billing postal code"
+      - name: billing_country
+        description: "Billing country"
+      - name: shipping_street
+        description: "Shipping address street"
+      - name: shipping_city
+        description: "Shipping city"
+      - name: shipping_state
+        description: "Shipping state/province"
+      - name: shipping_postal_code
+        description: "Shipping postal code"
+      - name: shipping_country
+        description: "Shipping country"
+      - name: account_owner_id
+        description: "Business identifier of the employee; used to find `account_owner_key`."
+      - name: account_source
+        description: "Lead source (Web, Referral, Trade Show, Cold Call)"
+      - name: account_rating
+        description: "Account rating (Hot, Warm, Cold)"
+      - name: is_active
+        description: "True if active account"
+      - name: is_customer
+        description: "True if current customer"
+      - name: is_partner
+        description: "True if partner account"
+      - name: customer_since_date
+        description: "Date became a customer"
+      - name: last_activity_date
+        description: "Last activity date"
+      - name: total_lifetime_value
+        description: "Total LTV across all opportunities"
+      - name: total_open_opportunities
+        description: "Count of open opportunities"
+      - name: total_open_pipeline_value
+        description: "Sum of open opportunity amounts"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: account_email
+        description: "Primary account contact email (Type 1: overwritten in place, excluded from SCD2 hash)"
+      - name: parent_account_id
+        description: "Business identifier of the parent account in the account hierarchy; empty for a top-level account."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: territory_id
+        description: "Business identifier of the territory; used to find `territory_key`."
+  - name: ods_contact
+    description: "History of the contact: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_contact."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_contact')}}}]
+  - name: dim_contact
+    description: "CRM Contact dimension (SCD2) for B2B contacts within accounts. Links to REFERENCE_DATA.DIM_CUSTOMER via CONTACT_ID for unified customer 360 view. Tracks contact roles, engagement, and reporting relationships. dbt composite model: Type 2 dimension; key contact_key is a hash of the business key (contact_id); feed INTEGRATED_DB.SALES_CRM.stg_dim_contact."
+    config:
+      meta:
+        dq:
+          key: contact_key
+          required: [contact_key, contact_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: contact_key}
+    columns:
+      - name: contact_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: account_key
+        description: "FK to SALES_CRM.DIM_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (unified customer master) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: contact_owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (sales rep) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: reports_to_contact_key
+        description: "FK to manager/reporting contact Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_durable_key}
+              config: {where: "reports_to_contact_key <> '-1'"}
+      - name: contact_durable_key
+        description: "The same for every version of one contact."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: contact_id
+        description: "Contact ID in the CRM"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "contact_key <> '-1'"}
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: first_name
+        description: "First name"
+      - name: last_name
+        description: "Last name"
+      - name: full_name
+        description: "Full name"
+      - name: salutation
+        description: "Title (Mr., Mrs., Dr., etc.)"
+      - name: title
+        description: "Job title"
+      - name: department
+        description: "Department"
+      - name: email
+        description: "Email address"
+      - name: phone
+        description: "Phone number"
+      - name: mobile_phone
+        description: "Mobile phone"
+      - name: mailing_street
+        description: "Mailing street address"
+      - name: mailing_city
+        description: "Mailing city"
+      - name: mailing_state
+        description: "Mailing state/province"
+      - name: mailing_postal_code
+        description: "Mailing postal code"
+      - name: mailing_country
+        description: "Mailing country"
+      - name: contact_role
+        description: "Role (Decision Maker, Influencer, End User, Champion, Blocker)"
+      - name: seniority_level
+        description: "Seniority (C-Level, VP, Director, Manager, Individual Contributor)"
+      - name: is_primary_contact
+        description: "True if primary contact for account"
+      - name: is_decision_maker
+        description: "True if decision maker"
+      - name: lead_source
+        description: "Original lead source"
+      - name: contact_status
+        description: "Contact status (Active, Inactive, Do Not Contact)"
+      - name: lead_score
+        description: "Lead scoring (0-100)"
+      - name: last_activity_date
+        description: "Last activity date"
+      - name: last_email_date
+        description: "Last email sent date"
+      - name: last_call_date
+        description: "Last call date"
+      - name: last_meeting_date
+        description: "Last meeting date"
+      - name: email_opt_out
+        description: "Email opt-out flag"
+      - name: contact_owner_id
+        description: "Business identifier of the employee; used to find `contact_owner_key`."
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: reports_to_contact_id
+        description: "Business identifier of the contact this person reports to; empty when none is recorded."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_opportunity_stage
+    description: "Opportunity stage master dimension defining the sales pipeline stages. Used by DIM_OPPORTUNITY and FACT_OPPORTUNITY_STAGE_CHANGE to track deal progression through the sales funnel. dbt composite model: Type 1 dimension; key opportunity_stage_key is a hash of the business key (stage_id); feed INTEGRATED_DB.SALES_CRM.stg_dim_opportunity_stage."
+    config:
+      meta:
+        dq:
+          key: opportunity_stage_key
+          required: [opportunity_stage_key, stage_id]
+          dup_feed: [sales_crm, stg_dim_opportunity_stage]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: opportunity_stage_key}
+    columns:
+      - name: opportunity_stage_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: stage_id
+        description: "Business identifier for stage"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "opportunity_stage_key <> '-1'"}
+      - name: stage_name
+        description: "Stage display name (Prospecting, Qualification, Proposal, Negotiation, Closed Won, Closed Lost)"
+      - name: stage_category
+        description: "Stage category (Pipeline, Commit, Closed)"
+      - name: stage_order
+        description: "Sequential stage order in sales process (1, 2, 3...)"
+      - name: is_closed
+        description: "True if closed stage (won or lost)"
+      - name: is_won
+        description: "True if closed won"
+      - name: is_lost
+        description: "True if closed lost)"
+      - name: default_probability_pct
+        description: "Default win probability for this stage (0-100)"
+      - name: forecast_category
+        description: "Forecast category (Pipeline, Best Case, Commit, Omitted)"
+      - name: is_active
+        description: "True if stage is currently in use"
+      - name: description
+        description: "Stage description and criteria"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_opportunity
+    description: "History of the opportunity: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_opportunity."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_opportunity')}}}]
+  - name: dim_opportunity
+    description: "CRM Opportunity dimension (SCD2) tracking B2B sales deals through pipeline. Links to MARKETING.DIM_CAMPAIGN for marketing attribution and PRODUCTS.DIM_PRODUCT for product tracking. Stage changes tracked in FACT_OPPORTUNITY_STAGE_CHANGE for pipeline velocity analysis. dbt composite model: Type 2 dimension; key opportunity_key is a hash of the business key (opportunity_id); feed INTEGRATED_DB.SALES_CRM.stg_dim_opportunity."
+    config:
+      meta:
+        dq:
+          key: opportunity_key
+          required: [opportunity_key, opportunity_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: opportunity_key}
+    columns:
+      - name: opportunity_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: account_key
+        description: "FK to SALES_CRM.DIM_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: primary_contact_key
+        description: "FK to SALES_CRM.DIM_CONTACT (primary contact) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN (source campaign if attributed) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: opportunity_stage_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY_STAGE (current stage) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity_stage'), field: opportunity_stage_key}
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (opportunity owner) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: primary_product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT (if single product opportunity) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: opportunity_durable_key
+        description: "The same for every version of one opportunity."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: opportunity_id
+        description: "Opportunity ID in the CRM"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "opportunity_key <> '-1'"}
+      - name: opportunity_name
+        description: "Opportunity name/description"
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: primary_contact_id
+        description: "Business identifier of the contact; used to find `primary_contact_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: opportunity_stage_id
+        description: "Business identifier of the opportunity stage; used to find `opportunity_stage_key`."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: opportunity_type
+        description: "Opportunity type (New Business, Existing Customer - Upgrade, Existing Customer - Renewal, Existing Customer - Downgrade)"
+      - name: lead_source
+        description: "Lead source for opportunity"
+      - name: forecast_category
+        description: "Forecast category (Pipeline, Best Case, Commit, Closed, Omitted)"
+      - name: amount
+        description: "Opportunity amount"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: amount_reporting_currency
+        description: "Opportunity amount in USD (converted)"
+      - name: expected_revenue
+        description: "Expected revenue (amount * probability)"
+      - name: current_stage_name
+        description: "Current stage name (denormalised from DIM_OPPORTUNITY_STAGE)"
+      - name: probability_pct
+        description: "Win probability percentage (0-100)"
+      - name: is_closed
+        description: "True if opportunity is closed (won or lost)"
+      - name: is_won
+        description: "True if opportunity was won"
+      - name: created_date
+        description: "Opportunity creation date"
+      - name: close_date
+        description: "Expected/actual close date"
+      - name: closed_date
+        description: "Actual closed date (if closed)"
+      - name: first_meeting_date
+        description: "Date of first meeting"
+      - name: last_activity_date
+        description: "Last activity date"
+      - name: stage_duration_days
+        description: "Days in current stage"
+      - name: total_opportunity_age_days
+        description: "Days since opportunity creation"
+      - name: sales_cycle_days
+        description: "Total days from creation to close (if closed)"
+      - name: primary_competitor
+        description: "Primary competitor name"
+      - name: loss_reason
+        description: "Reason for loss (if closed lost)"
+      - name: loss_description
+        description: "Detailed loss description"
+      - name: primary_product_id
+        description: "Business identifier of the product; used to find `primary_product_key`."
+      - name: product_quantity
+        description: "Product quantity"
+      - name: next_step
+        description: "Next step in sales process"
+      - name: description
+        description: "Opportunity description"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_opportunity_stage_change
+    description: "CRM opportunity stage movement fact (transaction grain). Tracks deal progression through sales pipeline for velocity analysis, win/loss rates by stage, and stage conversion metrics. One row per stage change event. dbt composite model: Fact; key stage_change_key is a hash of the grain (opportunity_id, change_timestamp); feed INTEGRATED_DB.SALES_CRM.stg_fact_opportunity_stage_change."
+    config:
+      meta:
+        dq:
+          key: stage_change_key
+          required: [stage_change_key, opportunity_id, change_timestamp]
+          non_negative: [variance_from_expected_days, total_opportunity_age_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_opportunity_stage_change]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: stage_change_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: opportunity_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY (current version) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: account_key
+        description: "FK to SALES_CRM.DIM_ACCOUNT (denormalised for easier querying) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: from_stage_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY_STAGE (previous stage) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity_stage'), field: opportunity_stage_key}
+      - name: to_stage_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY_STAGE (new stage) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity_stage'), field: opportunity_stage_key}
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (opportunity owner at time of change) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: changed_by_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (user who made the change) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: change_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: change_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: change_timestamp
+        description: "Stage change event timestamp"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: opportunity_id
+        description: "Business identifier; part of the key of the opportunity stage change."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: from_stage_id
+        description: "Business identifier of the opportunity stage; used to find `from_stage_key`."
+      - name: to_stage_id
+        description: "Business identifier of the opportunity stage; used to find `to_stage_key`."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: from_stage_name
+        description: "Previous stage name"
+      - name: to_stage_name
+        description: "New stage name"
+      - name: from_stage_order
+        description: "Previous stage order"
+      - name: to_stage_order
+        description: "New stage order"
+      - name: is_forward_movement
+        description: "True if stage order increased (progression)"
+      - name: is_backward_movement
+        description: "True if stage order decreased (regression)"
+      - name: opportunity_amount
+        description: "Opportunity amount at time of change"
+      - name: opportunity_close_date
+        description: "Expected close date at time of change"
+      - name: probability_pct
+        description: "Win probability at time of change"
+      - name: from_probability_pct
+        description: "Previous probability percentage"
+      - name: to_probability_pct
+        description: "New probability percentage"
+      - name: probability_change
+        description: "Change in probability (TO - FROM)"
+      - name: from_amount
+        description: "Previous amount (if amount changed simultaneously)"
+      - name: to_amount
+        description: "New amount"
+      - name: amount_change
+        description: "Change in amount"
+      - name: days_in_previous_stage
+        description: "Number of days spent in previous stage"
+      - name: business_days_in_previous_stage
+        description: "Business days in previous stage (excludes weekends)"
+      - name: expected_days_in_stage
+        description: "Historical average days in this stage"
+      - name: variance_from_expected_days
+        description: "Actual - Expected days (negative = faster than average)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_first_stage
+        description: "True if this is the first stage change (from creation)"
+      - name: is_closed_won
+        description: "True if moved to closed won stage"
+      - name: is_closed_lost
+        description: "True if moved to closed lost stage"
+      - name: is_reopened
+        description: "True if moved from closed back to open"
+      - name: change_reason
+        description: "Reason for stage change"
+      - name: changed_by_id
+        description: "Business identifier of the employee; used to find `changed_by_key`."
+      - name: total_opportunity_age_days
+        description: "Total days since opportunity creation"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_pipeline_snapshot_daily
+    description: "Daily snapshot of sales pipeline for trend analysis and forecasting. Tracks opportunity state (amount, stage, owner, dates) on each calendar day. Enables pipeline coverage analysis, win rate trending, and forecast accuracy metrics. Grain: one row per opportunity per day. dbt composite model: Fact; key snapshot_key is a hash of the grain (opportunity_id, snapshot_date); feed INTEGRATED_DB.SALES_CRM.stg_fact_pipeline_snapshot_daily."
+    config:
+      meta:
+        dq:
+          key: snapshot_key
+          required: [snapshot_key, opportunity_id, snapshot_date]
+          non_negative: [age_days, close_date_change_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_pipeline_snapshot_daily]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: snapshot_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: opportunity_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY (version active on snapshot date) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: account_key
+        description: "FK to SALES_CRM.DIM_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: stage_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY_STAGE (current stage on snapshot date) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity_stage'), field: opportunity_stage_key}
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (opportunity owner) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: primary_contact_key
+        description: "FK to SALES_CRM.DIM_CONTACT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN (source campaign) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (if linked) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: snapshot_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: snapshot_date
+        description: "Date of snapshot"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: opportunity_id
+        description: "Opportunity ID in the CRM"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: stage_id
+        description: "Business identifier of the opportunity stage; used to find `stage_key`."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: primary_contact_id
+        description: "Business identifier of the contact; used to find `primary_contact_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: opportunity_name
+        description: "Opportunity name"
+      - name: current_stage_name
+        description: "Current stage name"
+      - name: current_stage_order
+        description: "Current stage order"
+      - name: probability_pct
+        description: "Win probability percentage on snapshot date"
+      - name: amount
+        description: "Opportunity amount on snapshot date"
+      - name: currency_code
+        description: "Currency code"
+      - name: amount_reporting_currency
+        description: "Opportunity amount in USD"
+      - name: weighted_amount
+        description: "Amount * Probability (forecast amount)"
+      - name: created_date
+        description: "Opportunity creation date"
+      - name: close_date
+        description: "Expected close date on snapshot date"
+      - name: actual_close_date
+        description: "Actual close date (if closed)"
+      - name: is_open
+        description: "True if opportunity is open on snapshot date"
+      - name: is_closed
+        description: "True if opportunity is closed on snapshot date"
+      - name: is_won
+        description: "True if opportunity was won"
+      - name: is_lost
+        description: "True if opportunity was lost"
+      - name: age_days
+        description: "Days since opportunity creation (snapshot_date - created_date)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: days_in_current_stage
+        description: "Days in current stage as of snapshot"
+      - name: days_to_close
+        description: "Days from snapshot to expected close (close_date - snapshot_date)"
+      - name: days_overdue
+        description: "Days past expected close date (NULL if not past due)"
+      - name: opportunity_type
+        description: "Opportunity type"
+      - name: forecast_category
+        description: "Forecast category on snapshot date"
+      - name: is_new_this_week
+        description: "True if created in last 7 days from snapshot"
+      - name: is_new_this_month
+        description: "True if created in same month as snapshot"
+      - name: is_closing_this_week
+        description: "True if expected to close within 7 days"
+      - name: is_closing_this_month
+        description: "True if expected to close in same month as snapshot"
+      - name: is_closing_this_quarter
+        description: "True if expected to close in same quarter as snapshot"
+      - name: is_stale
+        description: "True if open for > 90 days with no recent activity"
+      - name: stage_changed_flag
+        description: "True if stage changed since previous day"
+      - name: amount_changed_flag
+        description: "True if amount changed since previous day"
+      - name: owner_changed_flag
+        description: "True if owner changed since previous day"
+      - name: close_date_pushed_flag
+        description: "True if close date was pushed out since previous day"
+      - name: amount_change_from_prior_day
+        description: "Change in amount from previous day"
+      - name: close_date_change_days
+        description: "Days close date moved (positive = pushed out)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: owner_name
+        description: "Opportunity owner name (denormalised)"
+      - name: owner_territory
+        description: "Owner sales territory"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source CRM system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_sales_activity
+    description: "CRM sales activity fact at transaction grain (one row per activity). Tracks calls, emails, meetings, and tasks for sales productivity analysis, engagement tracking, and activity-based pipeline metrics. Links to opportunities, accounts, contacts, and campaigns for attribution. dbt composite model: Fact; key sales_activity_key is a hash of the grain (activity_id, source_system); feed INTEGRATED_DB.SALES_CRM.stg_fact_sales_activity."
+    config:
+      meta:
+        dq:
+          key: sales_activity_key
+          required: [sales_activity_key, activity_id, source_system]
+          non_negative: [call_duration_seconds, meeting_duration_minutes, attendee_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_sales_activity]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: sales_activity_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: opportunity_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY (nullable - may not be linked to opp) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: account_key
+        description: "FK to SALES_CRM.DIM_ACCOUNT (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: contact_key
+        description: "FK to SALES_CRM.DIM_CONTACT (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_key}
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (sales rep who performed activity) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN (if activity part of campaign) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: created_by_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (user who created activity) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: activity_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: activity_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: activity_id
+        description: "Source system activity ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: activity_timestamp
+        description: "Activity start timestamp"
+      - name: completed_timestamp
+        description: "Activity completion timestamp"
+      - name: opportunity_id
+        description: "Business identifier of the opportunity; used to find `opportunity_key`."
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: contact_id
+        description: "Business identifier of the contact; used to find `contact_key`."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: activity_type
+        description: "Activity type (Call, Email, Meeting, Task, LinkedIn Message)"
+      - name: activity_subtype
+        description: "Activity subtype (Outbound Call, Inbound Call, Demo, Follow-up)"
+      - name: activity_category
+        description: "Category (Prospecting, Discovery, Demo, Negotiation, Follow-up)"
+      - name: subject
+        description: "Activity subject/title"
+      - name: description
+        description: "Activity description/notes"
+      - name: status
+        description: "Activity status (Completed, In Progress, Cancelled, Not Started)"
+      - name: priority
+        description: "Priority (High, Medium, Low)"
+      - name: call_duration_seconds
+        description: "Call duration in seconds (for call activities)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: call_result
+        description: "Call result (Connected, Left Message, No Answer, Busy, Wrong Number)"
+      - name: call_disposition
+        description: "Call disposition (Interested, Not Interested, Follow-up Needed)"
+      - name: is_inbound_call
+        description: "True if inbound call"
+      - name: meeting_duration_minutes
+        description: "Meeting duration in minutes"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: attendee_count
+        description: "Number of attendees"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_demo
+        description: "True if demo/presentation meeting"
+      - name: is_onsite
+        description: "True if onsite meeting (vs remote)"
+      - name: is_email_sent
+        description: "True if email was sent"
+      - name: is_email_opened
+        description: "True if email was opened"
+      - name: is_email_clicked
+        description: "True if email link was clicked"
+      - name: is_email_bounced
+        description: "True if email bounced"
+      - name: is_task_completed
+        description: "True if task was completed"
+      - name: days_to_complete
+        description: "Days from creation to completion"
+      - name: is_completed
+        description: "True if activity was completed"
+      - name: is_overdue
+        description: "True if activity completed past due date"
+      - name: due_date
+        description: "Activity due date"
+      - name: is_logged_call
+        description: "True if automatically logged (vs manual entry)"
+      - name: is_cadence_activity
+        description: "True if part of automated sales cadence"
+      - name: cadence_name
+        description: "Name of sales cadence if applicable"
+      - name: cadence_step
+        description: "Step in cadence sequence"
+      - name: is_marketing_attributed
+        description: "True if activity attributed to marketing campaign"
+      - name: source_campaign_id
+        description: "Source marketing campaign ID"
+      - name: has_notes
+        description: "True if activity includes notes/description"
+      - name: note_length
+        description: "Length of notes (characters)"
+      - name: next_step
+        description: "Documented next step from this activity"
+      - name: follow_up_date
+        description: "Scheduled follow-up date"
+      - name: created_by_id
+        description: "Business identifier of the employee; used to find `created_by_key`."
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source CRM system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_sales_quota
+    description: "Sales quotas: the target each seller carries for a period and measure (bookings, revenue, new logos). Feeds quota attainment. dbt composite model: Fact; key sales_quota_key is a hash of the grain (owner_id, quota_period_start_date, quota_type); feed INTEGRATED_DB.SALES_CRM.stg_fact_sales_quota."
+    config:
+      meta:
+        dq:
+          key: sales_quota_key
+          required: [sales_quota_key, owner_id, quota_period_start_date, quota_type]
+          non_negative: [quota_amount, quota_count]
+          ordered:
+          - [quota_period_start_date, quota_period_end_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_sales_quota]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "quota_period_start_date <= quota_period_end_date"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: territory_key
+        description: "FK to DIM_TERRITORY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_territory'), field: territory_key}
+      - name: sales_quota_key
+        description: "Key of the sales quota: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: owner_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: owner_id
+        description: "Employee who carries the quota (matches owner_id on opportunities)."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: quota_period_start_date
+        description: "First day of the quota period."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: quota_type
+        description: "What the quota counts: Bookings, Revenue, New Logos, Pipeline or another measure."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: quota_amount
+        description: "Target value for the period. Leave empty for a count quota."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: quota_count
+        description: "Target count for a count quota (new logos, meetings); send it with no quota_amount, and attainment counts won deals."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: quota_period_start_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: quota_period_end_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: quota_period_end_date
+        description: "Last day of the quota period."
+      - name: quota_period_name
+        description: "Name of the period, for example FY26 Q1."
+      - name: territory_name
+        description: "Territory the quota covers."
+      - name: team_name
+        description: "Sales team of the owner."
+      - name: currency_code
+        description: "Currency of the quota amount."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: territory_id
+        description: "Business identifier of the territory; used to find `territory_key`."
+
+  - name: fact_quota_attainment
+    description: "Quota attainment by quota: won opportunities the owner closed in the quota period, counted for count quotas (a quota type naming logos or deals) and summed otherwise in the quota currency, against the target. dbt composite model: table built by its own SQL; key quota_attainment_key is a hash of the grain (owner_id, quota_period_start_date, quota_type); reads fact_sales_quota, dim_opportunity."
+    config:
+      meta:
+        dq:
+          key: quota_attainment_key
+          required: [quota_attainment_key, sales_quota_key]
+          non_negative: [won_deal_count]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: quota_attainment_key
+        description: "Key of the row: one per sales quota."
+        data_tests: [unique, not_null]
+      - name: owner_key
+        description: "Employee the quota belongs to."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: sales_quota_key
+        description: "Sales quota being measured."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: unvalued_deal_count
+        description: "Won deals with no value in the quota currency; when above zero the won amount is empty."
+      - name: won_deal_count
+        description: "Opportunities the owner won with a close date inside the quota period."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+  - name: stg_lead
+    description: "Cleaned feed of the lead, with the key and change hash the history table needs."
+  - name: ods_lead
+    description: "History of the lead: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_lead')}}}]
+  - name: dim_lead
+    description: "Lead dimension: one row per version of each lead, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: lead_key}
+    config:
+      meta:
+        dq:
+          key: lead_key
+          required: [lead_key, lead_id]
+    columns:
+      - name: lead_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: lead_durable_key
+        description: "The same for every version of one lead."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (lead owner); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: converted_account_key
+        description: "FK to DIM_ACCOUNT the lead became; -1 until converted."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: converted_contact_key
+        description: "FK to DIM_CONTACT the lead became; -1 until converted."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_key}
+      - name: converted_opportunity_key
+        description: "FK to DIM_OPPORTUNITY the lead opened; -1 until converted."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: lead_id
+        description: "Business identifier; part of the key of the lead."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "lead_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: converted_account_id
+        description: "Business identifier of the account; used to find `converted_account_key`."
+      - name: converted_contact_id
+        description: "Business identifier of the contact; used to find `converted_contact_key`."
+      - name: converted_opportunity_id
+        description: "Business identifier of the opportunity; used to find `converted_opportunity_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_quote
+    description: "One row per line of a sales quote, with its status and the order it became."
+    config:
+      meta:
+        dq:
+          key: quote_line_key
+          required: [quote_line_key, quote_id, line_number]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_quote]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_quote_line_total_amount
+          arguments:
+            column_name: line_total_amount
+            feed_project: sales_crm
+            feed_table: stg_fact_quote
+            grain: ['quote_id', 'line_number']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: quote_line_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: account_key
+        description: "FK to DIM_ACCOUNT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_account'), field: account_key}
+      - name: contact_key
+        description: "FK to DIM_CONTACT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contact'), field: contact_key}
+      - name: opportunity_key
+        description: "FK to DIM_OPPORTUNITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (quote owner); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: quote_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: expiry_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: accepted_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: quote_total_amount
+        description: "The whole quote's total, repeated on each line: do not add it up across lines."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: quote_id
+        description: "Business identifier; part of the key of the quote."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: line_number
+        description: "Business identifier; part of the key of the quote."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: account_id
+        description: "Business identifier of the account; used to find `account_key`."
+      - name: contact_id
+        description: "Business identifier of the contact; used to find `contact_key`."
+      - name: opportunity_id
+        description: "Business identifier of the opportunity; used to find `opportunity_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: stg_territory
+    description: "Cleaned feed of the sales territory, with the key and change hash the history table needs."
+  - name: ods_territory
+    description: "History of the sales territory: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_territory')}}}]
+  - name: dim_territory
+    description: "Sales territory dimension: one row per version of each sales territory, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: territory_key}
+    config:
+      meta:
+        dq:
+          key: territory_key
+          required: [territory_key, territory_id]
+    columns:
+      - name: territory_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: territory_durable_key
+        description: "The same for every version of one sales territory."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: owner_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (territory owner); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: parent_territory_key
+        description: "Durable key of the territory this one sits in; -1 at the top."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_territory'), field: territory_durable_key}
+              config: {severity: warn, where: "parent_territory_key <> '-1'"}
+      - name: territory_id
+        description: "Business identifier; part of the key of the territory."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "territory_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: owner_employee_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_commission
+    description: "One row per commission earned by a seller in a period."
+    config:
+      meta:
+        dq:
+          key: commission_key
+          required: [commission_key, commission_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_commission]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_commission_commission_amount
+          arguments:
+            column_name: commission_amount
+            feed_project: sales_crm
+            feed_table: stg_fact_commission
+            grain: ['commission_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: commission_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: opportunity_key
+        description: "FK to DIM_OPPORTUNITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_opportunity'), field: opportunity_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: paid_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: commission_amount
+        description: "What the seller earns. Pay, so masked for ordinary roles."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: commission_id
+        description: "Business identifier; part of the key of the commission."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: opportunity_id
+        description: "Business identifier of the opportunity; used to find `opportunity_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_forecast_submission
+    description: "One row per forecast a seller submitted for a period and category."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: forecast_submission_key
+          required: [forecast_submission_key, submission_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [sales_crm, stg_fact_forecast_submission]
+    columns:
+      - name: forecast_submission_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: owner_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: territory_key
+        description: "FK to DIM_TERRITORY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_territory'), field: territory_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: submitted_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: submission_id
+        description: "Business identifier; part of the key of the forecast submission."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: owner_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: territory_id
+        description: "Business identifier of the territory; used to find `territory_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

@@ -1,0 +1,310 @@
+version: 2
+
+models:
+
+  - name: dt_churn_risk
+    description: "Customers grouped by churn risk segment and the recommended next action: how many, their scores, and how many can be acted on. Grain: one row per risk_segment, next_best_action, model_version, score_date. Dynamic table in the reporting project; reads fact_customer_score, dim_customer."
+    columns:
+      - name: risk_segment
+        description: "Score bucket."
+      - name: next_best_action
+        description: "Recommended action (Promo, Outreach, Suppress)"
+      - name: model_version
+        description: "Model or notebook version identifier"
+      - name: score_date
+        description: "Business date representing score effective date"
+      - name: customer_count
+        description: "Number of rows with customer key."
+      - name: avg_churn_score
+        description: "Average score value."
+      - name: min_churn_score
+        description: "Lowest score value."
+      - name: max_churn_score
+        description: "Highest score value."
+      - name: avg_percentile
+        description: "Average score percentile."
+      - name: actionable_customer_count
+        description: "Total 1 when is actionable is None, otherwise 0."
+      - name: actionable_rate
+        description: "Total 1 when is actionable is None, otherwise 0 divided by number of rows with customer key (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_customer_lifetime_value
+    description: "One row per customer: lifetime value, order history, recency, frequency and monetary scores, RFM segment and churn risk. Grain: one row per customer_key. Dynamic table in the reporting project; reads dim_customer."
+    columns:
+      - name: customer_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: customer_id
+        description: "Stable business customer identifier"
+      - name: full_name
+        description: "Computed full name"
+      - name: customer_segment
+        description: "Marketing segment (Type 2)"
+      - name: lifecycle_stage
+        description: "Journey stage (Prospect, New, Active, At-Risk, Churned) - Type 2"
+      - name: clv
+        description: "Total lifetime value."
+      - name: total_orders
+        description: "Total orders placed historically"
+      - name: aov
+        description: "Average order value."
+      - name: last_order_date
+        description: "Most recent order date"
+      - name: recency_days
+        description: "Days since last purchase"
+      - name: frequency_score
+        description: "RFM frequency score (1-10)"
+      - name: monetary_score
+        description: "RFM monetary score (1-10)"
+      - name: rfm_segment
+        description: "RFM segment label"
+      - name: churn_risk_status
+        description: "'Active' when the last order was 30 days ago or less, 'Lapsing' when it was 90 days ago or less, otherwise 'Churned'."
+      - name: annual_value
+        description: "0 when highest of number of years from customer since date to today's date and 1 is 0 and not (total lifetime value is empty), otherwise total lifetime value divided by highest of number of years from customer since date to today's date and 1."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_loyalty_summary
+    description: "Loyalty programme activity by programme, tier and month: points earned and redeemed, qualifying spend, and active members. Grain: one row per program_name, program_type, membership_tier, year, month_number. Dynamic table in the reporting project; reads dim_date, fact_membership_activity, dim_membership."
+    columns:
+      - name: program_name
+        description: "Membership/loyalty program name"
+      - name: program_type
+        description: "Program type (Loyalty, Subscription, VIP, Employee)"
+      - name: membership_tier
+        description: "Tier (Bronze, Silver, Gold, Platinum, Diamond)"
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: active_members
+        description: "Number of distinct membership key."
+      - name: total_points_earned
+        description: "Total points earned."
+      - name: total_points_redeemed
+        description: "Total points redeemed."
+      - name: net_points_issued
+        description: "Total points earned less total points redeemed."
+      - name: total_qualifying_spend
+        description: "Total qualifying spend amount."
+      - name: total_activity_value
+        description: "Total activity value amount."
+      - name: total_activity_events
+        description: "Number of rows with membership activity key."
+      - name: earn_event_count
+        description: "Total 1 when activity type is 'Earn', otherwise 0."
+      - name: redeem_event_count
+        description: "Total 1 when activity type is 'Redeem', otherwise 0."
+      - name: tier_evaluation_count
+        description: "Total 1 when activity type is 'Tier Evaluation', otherwise 0."
+      - name: bonus_event_count
+        description: "Total 1 when activity type is 'Bonus', otherwise 0."
+      - name: avg_points_per_earn
+        description: "Average points earned when activity type is 'Earn', otherwise empty."
+      - name: avg_points_per_redeem
+        description: "Average points redeemed when activity type is 'Redeem', otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_member_engagement
+    description: "Daily engagement of each loyalty membership: points earned and redeemed, spend, tier changes, and the member's order activity. Grain: one row per activity_date, membership_key. Dynamic table in the reporting project; reads dim_date, fact_order, dim_customer, fact_membership_activity, dim_membership."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: activity_date
+        description: "Full date."
+      - name: membership_key
+        description: "FK to CUSTOMERS.DIM_MEMBERSHIP (nullable) Text hash in the composite models; -1 when unknown."
+      - name: program_name
+        description: "Membership/loyalty program name"
+      - name: membership_tier
+        description: "Tier (Bronze, Silver, Gold, Platinum, Diamond)"
+      - name: membership_status
+        description: "Status (Active, Suspended, Expired, Cancelled)"
+      - name: is_paid_membership
+        description: "Paid subscription flag"
+      - name: points_earned
+        description: "Points earned"
+      - name: points_redeemed
+        description: "Points redeemed"
+      - name: qualifying_spend
+        description: "Qualifying spend."
+      - name: activity_value_amount
+        description: "Monetary value of activity (gift card, coupon, etc.)"
+      - name: redemption_events
+        description: "Redemption events."
+      - name: earning_events
+        description: "Earning events."
+      - name: tier_changes
+        description: "Tier changes."
+      - name: member_spend
+        description: "Member spend."
+      - name: order_points_earned
+        description: "Points earned order."
+      - name: order_points_redeemed
+        description: "Points redeemed order."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_membership_activity_daily
+    description: "Loyalty activity each day by activity type and promotion: points, qualifying spend, value and tier changes. Grain: one row per date_key, activity_type, activity_subtype, promotion_key. Dynamic table in the reporting project; reads dim_date, dim_promotion, fact_membership_activity."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: activity_date
+        description: "Full date."
+      - name: activity_type
+        description: "Type (Earn, Redeem, Adjustment, Bonus, Tier Evaluation)"
+      - name: activity_subtype
+        description: "Subtype or reward campaign identifier"
+      - name: promotion_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: promotion_name
+        description: "Promotion display name"
+      - name: points_earned
+        description: "Total points earned."
+      - name: points_redeemed
+        description: "Total points redeemed."
+      - name: qualifying_spend_amount
+        description: "Total qualifying spend amount."
+      - name: activity_value_amount
+        description: "Total activity value amount."
+      - name: tier_changes
+        description: "Total 1 when tier name before is not tier name after, otherwise 0."
+      - name: activity_count
+        description: "Number of rows."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_membership_status_snapshot
+    description: "Loyalty memberships by programme, tier, status and the day they last changed: member counts, points balances and lifetime value. Grain: one row per program_name, membership_tier, membership_status, snapshot_date. Dynamic table in the reporting project; reads dim_membership."
+    columns:
+      - name: program_name
+        description: "Membership/loyalty program name"
+      - name: membership_tier
+        description: "Tier (Bronze, Silver, Gold, Platinum, Diamond)"
+      - name: membership_status
+        description: "Status (Active, Suspended, Expired, Cancelled)"
+      - name: snapshot_date
+        description: "First day of the day of record updated timestamp, or record created timestamp when empty."
+      - name: member_count
+        description: "Number of distinct membership key."
+      - name: total_points_balance
+        description: "Total points balance."
+      - name: avg_points_balance
+        description: "Average points balance."
+      - name: total_member_ltv
+        description: "Total member lifetime value."
+      - name: avg_member_ltv
+        description: "Average member lifetime value."
+      - name: auto_renew_members
+        description: "Total 1 when DM.AUTO_RENEW, otherwise 0."
+      - name: paid_member_count
+        description: "Total 1 when DM.IS_PAID_MEMBERSHIP, otherwise 0."
+      - name: active_member_count
+        description: "Total 1 when membership status is 'Active', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_membership_engagement_scorecard
+    description: "Monthly engagement scorecard over dt_member_engagement: points, spend, redemptions and the redemption rate by programme, tier and status. Grain: one row per month_start_date, program_name, membership_tier, membership_status, is_paid_membership. View in the reporting project; reads dt_member_engagement."
+    columns:
+      - name: program_name
+        description: "Program name."
+      - name: membership_tier
+        description: "Membership tier."
+      - name: membership_status
+        description: "Membership status."
+      - name: is_paid_membership
+        description: "Is paid membership."
+      - name: month_start_date
+        description: "First day of the month of activity date."
+      - name: points_earned
+        description: "Total points earned."
+      - name: points_redeemed
+        description: "Total points redeemed."
+      - name: qualifying_spend
+        description: "Total qualifying spend."
+      - name: activity_value_amount
+        description: "Total activity value amount."
+      - name: redemption_events
+        description: "Total redemption events."
+      - name: earning_events
+        description: "Total earning events."
+      - name: tier_changes
+        description: "Total tier changes."
+      - name: member_spend
+        description: "Total member spend."
+      - name: order_points_earned
+        description: "Total order points earned."
+      - name: order_points_redeemed
+        description: "Total order points redeemed."
+      - name: redemption_rate
+        description: "None when total points earned is 0, otherwise total points redeemed divided by total points earned (empty when that is zero)."
+      - name: snapshot_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_loyalty_activity
+    description: "Staging view that hands loyalty activity to the customer marketing report with the columns it needs. Not for direct reporting. Grain: one row per loyalty activity event. View in the reporting project; reads fact_membership_activity."
+    columns:
+      - name: membership_key
+        description: "FK to DIM_MEMBERSHIP Text hash in the composite models; -1 when unknown."
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: date_key
+        description: "Date surrogate key"
+      - name: points_earned
+        description: "Points earned"
+      - name: points_redeemed
+        description: "Points redeemed"
+      - name: qualifying_spend_amount
+        description: "Spend contributing to tier qualification"
+      - name: tier_name_before
+        description: "Tier before activity"
+      - name: tier_name_after
+        description: "Tier after activity"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_membership_status
+    description: "Staging view that hands current membership status to the customer marketing report. Not for direct reporting. Grain: one row per membership. View in the reporting project; reads dim_membership."
+    columns:
+      - name: membership_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: program_name
+        description: "Membership/loyalty program name"
+      - name: membership_tier
+        description: "Tier (Bronze, Silver, Gold, Platinum, Diamond)"
+      - name: membership_status
+        description: "Status (Active, Suspended, Expired, Cancelled)"
+      - name: points_balance
+        description: "Current points balance"
+      - name: auto_renew
+        description: "Auto-renewal enabled"
+      - name: is_paid_membership
+        description: "Paid subscription flag"
+      - name: last_activity_date
+        description: "Last membership activity date"
+      - name: member_lifetime_value
+        description: "Lifetime value as member"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

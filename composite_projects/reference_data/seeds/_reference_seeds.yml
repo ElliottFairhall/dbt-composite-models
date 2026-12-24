@@ -1,0 +1,36 @@
+version: 2
+
+# Standard values and each client's own codes. These load on every run, sample data or not.
+seeds:
+  - name: standard_code
+    description: >-
+      The standard values that reports, derived facts and semantic models compare columns to, one row per
+      value of each code set. Read-only reference: change it only with the reports that use it.
+    config:
+      column_types: {code_set: varchar, standard_value: varchar, description: varchar}
+    columns:
+      - name: code_set
+        description: The list a value belongs to, such as scenario or stock_movement_type.
+        data_tests: [not_null]
+      - name: standard_value
+        description: A value the reports recognise.
+        data_tests: [not_null]
+      - name: description
+        description: What the value means.
+  - name: code_map
+    description: >-
+      The client's own codes and the standard value each one means. Models that name a column in `codes`
+      replace a mapped value with its standard value; values with no row here pass through unchanged.
+      Matching ignores case and outer spaces. Edit this file for each client.
+    config:
+      column_types: {code_set: varchar, source_value: varchar, standard_value: varchar}
+    columns:
+      - name: code_set
+        description: The list the value belongs to; must be a code set in standard_code.
+        data_tests: [not_null]
+      - name: source_value
+        description: The value as the client's system sends it.
+        data_tests: [not_null]
+      - name: standard_value
+        description: The standard value it means; must be listed in standard_code for the same code set.
+        data_tests: [not_null]

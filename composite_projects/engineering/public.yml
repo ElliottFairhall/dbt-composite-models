@@ -1,0 +1,8 @@
+models:
+- dim_repository
+- dim_service
+- fact_build_run
+- fact_deployment
+- fact_incident
+- fact_issue
+- fact_pull_request

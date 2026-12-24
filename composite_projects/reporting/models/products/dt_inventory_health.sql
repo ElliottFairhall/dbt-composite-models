@@ -1,0 +1,61 @@
+-- From sql_scripts/30_MODELS_DB/PRODUCTS/V033__dynamic_tables_wave1/V00232__DT_INVENTORY_HEALTH.sql
+{{ config(
+    enabled=var('reporting', true) and (var('domains', none) is none or ('products' in var('domains') and 'reference_data' in var('domains'))),
+    materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),
+    refresh_mode=var('report_refresh_mode', 'INCREMENTAL'),
+    target_lag='2 hours',
+    snowflake_warehouse=var('reporting_warehouse', target.get('warehouse'))
+) }}
+
+SELECT
+    FI.SNAPSHOT_DATE,
+    FI.LOCATION_KEY,
+    LOC.LOCATION_NAME,
+    LOC.REGION AS LOCATION_REGION,
+    FI.PRODUCT_KEY,
+    DP.PRODUCT_NAME,
+    DP.CATEGORY_LEVEL_1,
+    SUM(FI.BEGINNING_INVENTORY_QTY) AS BEGINNING_QTY,
+    SUM(FI.RECEIVED_QTY) AS RECEIVED_QTY,
+    SUM(FI.TRANSFERRED_IN_QTY) AS TRANSFERRED_IN_QTY,
+    SUM(FI.TRANSFERRED_OUT_QTY) AS TRANSFERRED_OUT_QTY,
+    SUM(FI.SOLD_QTY) AS SOLD_QTY,
+    SUM(FI.WASTE_QTY) AS WASTE_QTY,
+    SUM(FI.ENDING_INVENTORY_QTY) AS ENDING_QTY,
+    SUM(FI.BEGINNING_INVENTORY_VALUE) AS BEGINNING_VALUE,
+    SUM(FI.ENDING_INVENTORY_VALUE) AS ENDING_VALUE,
+    AVG(NULLIF(FI.UNIT_COST, 0)) AS AVG_UNIT_COST,
+    SUM(FI.REORDER_POINT) AS REORDER_POINT,
+    SUM(FI.REORDER_QUANTITY) AS REORDER_QUANTITY,
+    SUM(CASE WHEN FI.IS_BELOW_REORDER_POINT THEN 1 ELSE 0 END) AS BELOW_REORDER_FLAG_COUNT,
+    SUM(CASE WHEN FI.IS_OUT_OF_STOCK THEN 1 ELSE 0 END) AS OUT_OF_STOCK_FLAG_COUNT,
+    SUM(FI.DAYS_OF_SUPPLY) AS DAYS_OF_SUPPLY_REPORTED,
+    CASE
+        WHEN SUM(FI.SOLD_QTY) > 0
+            THEN SUM(FI.ENDING_INVENTORY_QTY) / NULLIF(SUM(FI.SOLD_QTY), 0)
+    END AS FORWARD_DAYS_OF_SUPPLY,
+    CASE
+        WHEN (SUM(FI.BEGINNING_INVENTORY_QTY) + SUM(FI.ENDING_INVENTORY_QTY)) > 0
+            THEN
+                SUM(FI.SOLD_QTY)
+                / NULLIF((SUM(FI.BEGINNING_INVENTORY_QTY) + SUM(FI.ENDING_INVENTORY_QTY)) / 2, 0)
+    END AS INVENTORY_TURN_RATIO,
+    CASE
+        WHEN (SUM(FI.BEGINNING_INVENTORY_QTY) + SUM(FI.RECEIVED_QTY) + SUM(FI.TRANSFERRED_IN_QTY)) > 0
+            THEN
+                SUM(FI.WASTE_QTY)  -- stock sent to another shop is not lost
+                / NULLIF(SUM(FI.BEGINNING_INVENTORY_QTY) + SUM(FI.RECEIVED_QTY) + SUM(FI.TRANSFERRED_IN_QTY), 0)
+    END AS SHRINKAGE_PCT
+FROM {{ current_keys('fact_inventory') }} AS FI
+INNER JOIN {{ current_keys('dim_location') }} AS LOC
+    ON FI.LOCATION_KEY = LOC.LOCATION_KEY
+LEFT JOIN {{ source('pub_products', 'dim_product') }} AS DP
+    ON FI.PRODUCT_KEY = DP.PRODUCT_KEY
+GROUP BY
+    FI.SNAPSHOT_DATE,
+    FI.LOCATION_KEY,
+    LOC.LOCATION_NAME,
+    LOC.REGION,
+    FI.PRODUCT_KEY,
+    DP.PRODUCT_NAME,
+    DP.CATEGORY_LEVEL_1

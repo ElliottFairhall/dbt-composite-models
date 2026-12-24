@@ -1,0 +1,7 @@
+models:
+- demo_stg_dim_agent
+- demo_stg_dim_customer
+- demo_stg_dim_ticket_category
+- demo_stg_fact_customer_interaction
+- demo_stg_fact_support_ticket
+- demo_stg_fact_ticket_message

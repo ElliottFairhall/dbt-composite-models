@@ -1,0 +1,128 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/WORKFORCE/V064__semantic_models/workforce_semantic_model.yaml
+name: workforce_semantic_model
+description: Semantic model for Workforce domain, covering payroll, headcount, and sentiment.
+tables:
+- name: payroll
+  description: Monthly payroll summary by employee.
+  base_table:
+    database: MODELS_DB
+    schema: WORKFORCE
+    table: FACT_PAYROLL_SUMMARY
+  primary_key:
+    columns:
+    - PAYROLL_SUMMARY_KEY
+  time_dimensions:
+  - name: pay_date
+    expr: PAY_PERIOD_END_DATE
+    data_type: DATE
+  dimensions:
+  - name: employee_key
+    expr: EMPLOYEE_KEY
+    data_type: VARCHAR
+  facts:
+  - name: gross_pay
+    expr: GROSS_PAY
+    data_type: NUMBER
+    synonyms:
+    - salary_cost
+    - total_compensation
+  - name: net_pay
+    expr: NET_PAY
+    data_type: NUMBER
+  metrics:
+  - name: total_gross_pay
+    expr: SUM(gross_pay)
+    description: Total gross payroll cost.
+    synonyms:
+    - payroll_expense
+  - name: total_net_pay
+    expr: SUM(net_pay)
+    description: Total net pay distributed.
+- name: employees
+  description: Employee dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: REFERENCE_DATA
+    table: DIM_EMPLOYEE
+  primary_key:
+    columns:
+    - EMPLOYEE_KEY
+  dimensions:
+  - name: employee_key
+    expr: EMPLOYEE_KEY
+    data_type: VARCHAR
+  - name: full_name
+    expr: FULL_NAME
+    data_type: VARCHAR
+  - name: department
+    expr: DEPARTMENT
+    data_type: VARCHAR
+    sample_values:
+    - Sales
+    - Engineering
+    - Marketing
+    - HR
+    - Finance
+    - Operations
+  - name: job_title
+    expr: JOB_TITLE
+    data_type: VARCHAR
+  - name: status
+    expr: EMPLOYMENT_STATUS
+    data_type: VARCHAR
+    sample_values:
+    - Active
+    - Terminated
+    - Leave of Absence
+- name: headcount
+  description: "Headcount, starters and leavers per month and department."
+  base_table:
+    database: MODELS_DB
+    schema: WORKFORCE
+    table: FACT_HEADCOUNT_MONTHLY
+  primary_key:
+    columns:
+    - HEADCOUNT_KEY
+  time_dimensions:
+  - name: month
+    expr: MONTH_START_DATE
+    data_type: DATE
+  dimensions:
+  - name: department
+    expr: DEPARTMENT
+    data_type: VARCHAR
+  facts:
+  - name: opening_headcount
+    expr: OPENING_HEADCOUNT
+    data_type: NUMBER
+  - name: closing_headcount
+    expr: CLOSING_HEADCOUNT
+    data_type: NUMBER
+  - name: starters
+    expr: STARTERS
+    data_type: NUMBER
+  - name: leavers
+    expr: LEAVERS
+    data_type: NUMBER
+  metrics:
+  - name: headcount
+    expr: SUM(closing_headcount)
+    description: "Employees at month end; do not add across months."
+  - name: attrition_rate
+    expr: SUM(leavers) / NULLIF((SUM(opening_headcount) + SUM(closing_headcount)) / 2, 0)
+    description: "Leavers over average headcount for the months chosen."
+    synonyms:
+    - turnover_rate
+  - name: hires
+    expr: SUM(starters)
+    description: "Employees who started."
+relationships:
+- name: payroll_to_employees
+  left_table: payroll
+  right_table: employees
+  relationship_columns:
+  - left_column: employee_key
+    right_column: employee_key
+  relationship_type: many_to_one
+  join_type: left_outer

@@ -1,0 +1,86 @@
+<mxfile host="drawio-design">
+  <diagram id="page-1" name="Data flow: from any source to a report">
+    <mxGraphModel grid="1" gridSize="10" background="#f9fafb">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="src" value="Any integration" style="whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;fontFamily=Inter;fillColor=#ffffff;strokeColor=#65758b;fontColor=#0f1729;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="feed" value="Feeds in INTEGRATED_DB (business IDs)" style="whiteSpace=wrap;html=1;fontSize=12;shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;fontFamily=Inter;fillColor=#659eb9;strokeColor=#365c7d;fontColor=#0f1729;" vertex="1" parent="1">
+          <mxGeometry x="501" y="90" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="dim" value="Dimensions: Type 1 from the latest row, Type 2 from ods history" style="whiteSpace=wrap;html=1;fontSize=12;rounded=1;focus=1;fontFamily=Inter;fillColor=#f4717e;strokeColor=#f4717e;fontColor=#0f1729;absoluteArcSize=1;arcSize=24;" vertex="1" parent="1">
+          <mxGeometry x="962" y="93" width="160" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="cal" value="dim_date and dim_time (date and time keys)" style="whiteSpace=wrap;html=1;fontSize=12;rounded=1;fontFamily=Inter;fillColor=#365c7d;strokeColor=#365c7d;fontColor=#ffffff;absoluteArcSize=1;arcSize=24;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="fact" value="Facts and bridges" style="whiteSpace=wrap;html=1;fontSize=12;rounded=1;fontFamily=Inter;fillColor=#365c7d;strokeColor=#365c7d;fontColor=#ffffff;absoluteArcSize=1;arcSize=24;" vertex="1" parent="1">
+          <mxGeometry x="1423" y="85" width="160" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="rep" value="122 reports (dynamic tables, views)" style="whiteSpace=wrap;html=1;fontSize=12;rounded=1;fontFamily=Inter;fillColor=#365c7d;strokeColor=#365c7d;fontColor=#ffffff;absoluteArcSize=1;arcSize=24;" vertex="1" parent="1">
+          <mxGeometry x="1884" y="40" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sem" value="Semantic models" style="whiteSpace=wrap;html=1;fontSize=12;rounded=1;fontFamily=Inter;fillColor=#365c7d;strokeColor=#365c7d;fontColor=#ffffff;absoluteArcSize=1;arcSize=24;" vertex="1" parent="1">
+          <mxGeometry x="1884" y="160" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-1" value="loads" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="src" target="feed">
+          <mxGeometry relative="1" as="geometry" x="0.517">
+            <Array as="points">
+              <mxPoint x="326.5" y="70" />
+              <mxPoint x="326.5" y="130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-2" value="builds" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.6667;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="feed" target="dim">
+          <mxGeometry relative="1" as="geometry" x="0.445">
+            <Array as="points">
+              <mxPoint x="787.5" y="143.336" />
+              <mxPoint x="787.5" y="130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-3" value="one row per grain" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.3333;exitDx=0;exitDy=0;entryX=0.0;entryY=0.25;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="feed" target="fact">
+          <mxGeometry relative="1" as="geometry" x="-0.009">
+            <Array as="points">
+              <mxPoint x="685" y="116.664" />
+              <mxPoint x="685" y="250" />
+              <mxPoint x="1399" y="250" />
+              <mxPoint x="1399" y="107.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-4" value="supplies keys" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="dim" target="fact">
+          <mxGeometry relative="1" as="geometry" x="0" />
+        </mxCell>
+        <mxCell id="edge-5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.75;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="cal" target="fact">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="224" y="190" />
+              <mxPoint x="224" y="262" />
+              <mxPoint x="1399" y="262" />
+              <mxPoint x="1399" y="152.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-6" value="aggregates" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.3333;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="fact" target="rep">
+          <mxGeometry relative="1" as="geometry" x="0.496">
+            <Array as="points">
+              <mxPoint x="1709.5" y="114.997" />
+              <mxPoint x="1709.5" y="70" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-7" value="describes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1.0;exitY=0.6667;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontFamily=Inter;fontColor=#0f1729;strokeColor=#65758b;labelBackgroundColor=#f9fafb;" edge="1" parent="1" source="fact" target="sem">
+          <mxGeometry relative="1" as="geometry" x="0.53">
+            <Array as="points">
+              <mxPoint x="1721.5" y="145.003" />
+              <mxPoint x="1721.5" y="190" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

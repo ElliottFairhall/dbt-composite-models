@@ -1,0 +1,11 @@
+account_id,name,email,tier,loaded_at,batch
+A1,Acme<ZWSP>,a@x.com,gold,2026-01-01 09:00:00,1
+A2,Beta,b@x.com,silver,2026-01-01 09:00:00,1
+A3,<EMSP>Gamma,g@x.com,bronze,2026-01-01 09:00:00,1
+A1,Acme,a.new@x.com,gold,2026-02-01 09:00:00,2
+A2,Beta,b@x.com,gold,2026-02-01 09:00:00,2
+A2,Beta,b@x.com,platinum,2026-02-10 09:00:00,2
+A3,Gamma,g@x.com,silver,2026-01-20 09:00:00,3
+A2,Beta,b@x.com,bronze,2025-12-15 09:00:00,3
+A1,Acme,a.latest@x.com,gold,2026-03-01 09:00:00,3
+A3,Gamma,g@x.com,bronze,2025-11-01 09:00:00,3

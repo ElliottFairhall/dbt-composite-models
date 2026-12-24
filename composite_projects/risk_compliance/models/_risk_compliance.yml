@@ -1,0 +1,187 @@
+version: 2
+
+models:
+  - name: stg_risk
+    description: "Cleaned feed of the risk, with the key and change hash the history table needs."
+  - name: ods_risk
+    description: "History of the risk: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_risk')}}}]
+  - name: dim_risk
+    description: "Risk dimension: one row per version of each risk, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: risk_key}
+    config:
+      meta:
+        dq:
+          key: risk_key
+          required: [risk_key, risk_id]
+    columns:
+      - name: risk_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: risk_durable_key
+        description: "The same for every version of one risk."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: owner_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: risk_id
+        description: "Business identifier; part of the key of the risk."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "risk_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: owner_employee_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_control_test
+    description: "One row per test of a control."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: control_test_key
+          required: [control_test_key, control_test_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [risk_compliance, stg_fact_control_test]
+    columns:
+      - name: control_test_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: risk_key
+        description: "FK to DIM_RISK; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_risk'), field: risk_key}
+      - name: tester_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: test_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: remediation_due_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: control_test_id
+        description: "Business identifier; part of the key of the control test."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: risk_id
+        description: "Business identifier of the risk; used to find `risk_key`."
+      - name: tester_employee_id
+        description: "Business identifier of the employee; used to find `tester_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_data_request
+    description: "One row per data subject request, with its deadline and when it was met."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: data_request_key
+          required: [data_request_key, data_request_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [risk_compliance, stg_fact_data_request]
+    columns:
+      - name: data_request_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: received_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: due_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: completed_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: data_request_id
+        description: "Business identifier; part of the key of the data request."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

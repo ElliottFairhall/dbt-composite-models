@@ -1,0 +1,7 @@
+models:
+- dbt_run_log
+- fact_alert
+- fact_pipeline_run
+- fact_report_usage
+- normalization_model
+- normalization_model_column

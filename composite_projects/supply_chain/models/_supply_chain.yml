@@ -1,0 +1,592 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_purchase_order
+    description: "Purchase order fact table tracking procurement orders and quantities across vendors and locations. dbt composite model: Fact; key purchase_order_key is a hash of the grain (purchase_order_id, purchase_order_line_number); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_purchase_order."
+    config:
+      meta:
+        dq:
+          key: purchase_order_key
+          required: [purchase_order_key, purchase_order_id, purchase_order_line_number]
+          non_negative: [order_quantity, lead_time_days, damaged_quantity, return_quantity]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_purchase_order]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: purchase_order_key
+        description: "Surrogate key for purchase order line Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: purchase_order_id
+        description: "Business purchase order identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: purchase_order_line_number
+        description: "Line number within purchase order"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: vendor_id
+        description: "Business identifier of the vendor; used to find `vendor_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: order_date_key
+        description: "Order date surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: expected_delivery_date
+        description: "Expected delivery date"
+      - name: actual_delivery_date
+        description: "Actual delivery date if known"
+      - name: order_quantity
+        description: "Quantity ordered"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_cost
+        description: "Unit cost in purchase currency"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: total_cost
+        description: "Extended line cost (quantity * unit cost)"
+      - name: status
+        description: "Status (Open, Partially Received, Closed, Cancelled)"
+      - name: days_late
+        description: "Actual delivery date minus expected delivery date"
+      - name: on_time_delivery_flag
+        description: "True if days late is less than or equal to zero"
+      - name: lead_time_days
+        description: "Days from order placement to delivery"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: damaged_quantity
+        description: "Quantity received damaged"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: return_quantity
+        description: "Quantity returned to vendor"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: landed_cost_amount
+        description: "Total cost including shipping, customs, and fees"
+      - name: vendor_performance_score
+        description: "Snapshot of vendor score at time of order"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: source_system
+        description: "Source procurement system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_receiving
+    description: "Receiving fact capturing inbound inventory, rejected quantities, and inspection data. dbt composite model: Fact; key receiving_key is a hash of the grain (purchase_order_id, receipt_number, purchase_order_line_number); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_receiving."
+    config:
+      meta:
+        dq:
+          key: receiving_key
+          required: [receiving_key, purchase_order_id, receipt_number]
+          non_negative: [received_quantity]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_receiving]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: receiving_key
+        description: "Surrogate key for receiving event Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_key
+        description: "Receiving location surrogate key Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: product_key
+        description: "Product surrogate key Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: inspected_by_employee_key
+        description: "FK to DIM_EMPLOYEE for inspector Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: purchase_order_id
+        description: "Business purchase order identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: receipt_number
+        description: "Receiving document identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: purchase_order_line_number
+        description: "Purchase order line number"
+      - name: receiving_date_key
+        description: "Date surrogate key from DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: received_quantity
+        description: "Quantity received"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: received_unit_cost
+        description: "Unit cost recognised at receipt"
+      - name: total_received_cost
+        description: "Total cost recognised at receipt"
+      - name: quantity_rejected
+        description: "Quantity rejected"
+      - name: rejection_reason
+        description: "Reason for rejection"
+      - name: temperature_on_receipt_f
+        description: "Temperature on receipt if applicable"
+      - name: inspected_by_employee_id
+        description: "Business identifier of the employee; used to find `inspected_by_employee_key`."
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record last update timestamp"
+      - name: source_system
+        description: "Receiving system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_vendor_performance_monthly
+    description: "Monthly aggregated vendor performance metrics. dbt composite model: Fact; key performance_key is a hash of the grain (vendor_id, month_start_date); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_vendor_performance_monthly."
+    config:
+      meta:
+        dq:
+          key: performance_key
+          required: [performance_key, vendor_id, month_start_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_vendor_performance_monthly]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: performance_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: vendor_id
+        description: "Business identifier; part of the key of the vendor performance monthly."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: month_start_date
+        description: "First day of the month"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: total_orders
+        description: "Total orders placed in month"
+      - name: on_time_orders
+        description: "Number of orders delivered on time"
+      - name: on_time_pct
+        description: "Percentage of orders on time"
+      - name: quality_score
+        description: "Quality score (0-100) based on defects/returns"
+      - name: risk_level
+        description: "Risk level (Low, Medium, High)"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_inventory_transaction
+    description: "Stock ledger: every movement of stock in or out of a site (receipts, issues, sales, returns, transfers, adjustments, write-offs, production) with quantity and value, signed in for positive and out for negative. Feeds inventory valuation, shrinkage and stock turn. dbt composite model: Fact; key inventory_transaction_key is a hash of the grain (transaction_id, line_number); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_inventory_transaction."
+    config:
+      meta:
+        dq:
+          key: inventory_transaction_key
+          required: [inventory_transaction_key, transaction_id, line_number]
+          not_future: [transaction_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_inventory_transaction]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: inventory_transaction_key
+        description: "Key of the inventory transaction: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: vendor_key
+        description: "Key of the vendor this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: customer_key
+        description: "Key of the customer this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_finance', 'dim_gl_account')", field: gl_account_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: transaction_id
+        description: "Business identifier of the stock movement document."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: line_number
+        description: "Line of the document."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: transaction_timestamp
+        description: "When the stock moved."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: transaction_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: transaction_time_key
+        description: "Joins to dim_time.time_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: posting_date
+        description: "Date the movement was posted to the stock ledger."
+      - name: product_id
+        description: "Item that moved (product, material, ingredient or part)."
+      - name: location_id
+        description: "Site or warehouse where the stock moved."
+      - name: legal_entity_id
+        description: "Entity that owns the stock."
+      - name: transaction_type
+        description: "Receipt, Issue, Sale, Customer Return, Supplier Return, Transfer In, Transfer Out, Adjustment, Write-off, Production Output, Production Consumption or Count."
+      - name: quantity
+        description: "Quantity moved, signed: positive into stock, negative out of stock."
+      - name: unit_of_measure
+        description: "Unit the quantity is in."
+      - name: unit_cost
+        description: "Cost per unit at which the movement was valued."
+      - name: extended_cost
+        description: "Value of the movement, signed like the quantity: quantity times unit cost."
+      - name: currency_code
+        description: "Currency of the cost: the entity's functional currency."
+      - name: costing_method
+        description: "FIFO, Weighted Average, Standard or Specific."
+      - name: lot_number
+        description: "Lot or batch, for traceability."
+      - name: serial_number
+        description: "Serial number, for serialised items."
+      - name: expiry_date
+        description: "Expiry date of the lot, if any."
+      - name: bin_location
+        description: "Bin or shelf within the site."
+      - name: reason_code
+        description: "Why an adjustment or write-off was made: damage, expiry, theft, count difference."
+      - name: reference_document_type
+        description: "Document that caused the movement: Purchase Order, Sales Order, Transfer Order, Work Order or Count."
+      - name: reference_document_id
+        description: "Identifier of that document."
+      - name: reference_line_number
+        description: "Line of that document."
+      - name: vendor_id
+        description: "Supplier, for receipts and supplier returns."
+      - name: customer_id
+        description: "Customer, for sales and customer returns."
+      - name: employee_id
+        description: "Employee who recorded the movement."
+      - name: gl_account_id
+        description: "Account number of the inventory or expense account the movement posted to."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_purchase_order_match
+    description: "Three-way match by purchase order line: ordered, received (net of rejections) and billed quantities and costs, the quantity and price variances, and a match status (Open, Received not billed, Billed not received, Quantity variance, Price variance, Partly billed, Matched). Needs the finance domain. dbt composite model: table built by its own SQL; key purchase_order_match_key is a hash of the grain (purchase_order_id, purchase_order_line_number); reads fact_purchase_order, fact_receiving, fact_ap_bill."
+    config:
+      meta:
+        dq:
+          key: purchase_order_match_key
+          required: [purchase_order_match_key, purchase_order_id]
+          non_negative: [receipt_count, bill_count, rejected_quantity]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: purchase_order_match_key
+        description: "Key of the row: one per purchase order line."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "Vendor the purchase order was placed with."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: product_key
+        description: "Product ordered on the line."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Location on the purchase order line."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: purchase_order_id
+        description: "Business identifier of the purchase order."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: receipt_count
+        description: "Distinct receipts against the line."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bill_count
+        description: "Distinct vendor bills against the line."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: rejected_quantity
+        description: "Quantity rejected on receipt."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+
+  - name: fact_procure_to_pay_cycle
+    description: "Procure-to-pay cycle by purchase order: order, first receipt, first bill and first payment dates and the days between them. Needs the finance domain. dbt composite model: table built by its own SQL; key procure_to_pay_key is a hash of the grain (purchase_order_id); reads fact_purchase_order, fact_receiving, fact_ap_bill, fact_ap_payment."
+    config:
+      meta:
+        dq:
+          key: procure_to_pay_key
+          required: [procure_to_pay_key, purchase_order_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: procure_to_pay_key
+        description: "Key of the row: one per purchase order."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "Vendor the purchase order was placed with."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: purchase_order_id
+        description: "Business identifier of the purchase order."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+
+  - name: fact_inventory_balance_monthly
+    description: "Stock balance by product, site, legal entity and month from the first movement to the current month, months without movement carrying the balance: opening and closing quantity and value, movements in and out, adjustments, cost of sales, shrinkage and stock turn. dbt composite model: table built by its own SQL; key inventory_balance_key is a hash of the grain (product_key, location_key, legal_entity_key, month_start_date); reads fact_inventory_transaction, dim_date."
+    config:
+      meta:
+        dq:
+          key: inventory_balance_key
+          required: [inventory_balance_key, month_start_date]
+          non_negative: [movement_count]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: inventory_balance_key
+        description: "Key of the row: one per product, location, legal entity and month."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "Product held."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Location holding the stock."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: legal_entity_key
+        description: "Legal entity that owns the stock."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: movement_count
+        description: "Inventory transactions in the month; zero when the balance is carried forward."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+  - name: fact_demand_forecast
+    description: "One row per forecast of demand for a product at a site in a period."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: demand_forecast_key
+          required: [demand_forecast_key, demand_forecast_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_demand_forecast]
+    columns:
+      - name: demand_forecast_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "FK to DIM_PRODUCT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "FK to DIM_LOCATION; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: demand_forecast_id
+        description: "Business identifier; part of the key of the demand forecast."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

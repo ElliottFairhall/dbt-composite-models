@@ -1,0 +1,116 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/PAYMENTS/V064__semantic_models/payments_semantic_model.yaml
+name: payments_semantic_model
+description: Semantic model for Payments domain, covering transactions, gateways, and disputes.
+tables:
+- name: transactions
+  description: Individual payment transactions.
+  base_table:
+    database: MODELS_DB
+    schema: PAYMENTS
+    table: FACT_PAYMENT_TRANSACTION
+  primary_key:
+    columns:
+    - PAYMENT_TRANSACTION_KEY
+  time_dimensions:
+  - name: transaction_date
+    expr: TRANSACTION_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: transaction_id
+    expr: TRANSACTION_ID
+    data_type: VARCHAR
+  - name: payment_gateway
+    expr: PAYMENT_GATEWAY
+    data_type: VARCHAR
+  - name: payment_method
+    expr: PAYMENT_METHOD
+    data_type: VARCHAR
+    sample_values:
+    - Credit Card
+    - PayPal
+    - Apple Pay
+    - Bank Transfer
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+    sample_values:
+    - Success
+    - Declined
+    - Pending
+    - Failed
+  facts:
+  - name: amount
+    expr: TRANSACTION_AMOUNT
+    data_type: NUMBER
+    synonyms:
+    - value
+    - payment_amount
+  - name: fee
+    expr: TOTAL_FEES
+    data_type: NUMBER
+    synonyms:
+    - charge
+    - processing_fee
+  metrics:
+  - name: total_volume
+    expr: SUM(amount)
+    description: Total payment volume.
+    synonyms:
+    - gross_payment_volume
+    - gpv
+  - name: total_fees
+    expr: SUM(fee)
+    description: Total processing fees.
+  - name: success_rate
+    expr: COUNT(CASE WHEN status = 'Success' THEN 1 END) / COUNT(*)
+    description: Percentage of successful transactions.
+    synonyms:
+    - auth_rate
+    - approval_rate
+- name: disputes
+  description: Payment disputes and chargebacks.
+  base_table:
+    database: MODELS_DB
+    schema: PAYMENTS
+    table: FACT_PAYMENT_DISPUTE
+  primary_key:
+    columns:
+    - PAYMENT_DISPUTE_KEY
+  time_dimensions:
+  - name: dispute_date
+    expr: TO_DATE(TO_VARCHAR(DISPUTE_DATE_KEY), 'YYYYMMDD')
+    data_type: DATE
+  dimensions:
+  - name: reason
+    expr: DISPUTE_REASON_CODE
+    data_type: VARCHAR
+    sample_values:
+    - Fraud
+    - Product not received
+    - Duplicate
+    - Unrecognized
+  - name: dispute_status
+    expr: DISPUTE_STATUS
+    data_type: VARCHAR
+    sample_values:
+    - Open
+    - Won
+    - Lost
+    - Under Review
+  facts:
+  - name: dispute_amount
+    expr: DISPUTE_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: total_disputes
+    expr: COUNT(*)
+    description: Total number of disputes.
+    synonyms:
+    - chargeback_count
+  - name: total_dispute_amount
+    expr: SUM(dispute_amount)
+    description: Total value of disputed transactions.
+    synonyms:
+    - chargeback_volume
+relationships: null

@@ -1,0 +1,271 @@
+name: composite
+version: '1.0.0'
+config-version: 2
+profile: composite
+
+model-paths: [models]
+seed-paths: [seeds]
+test-paths: [tests]
+# The macros are shared: composite_core holds this project's, dbt_scd2 the history materialization, staging macro
+# and history tests. Every domain project takes the same two.
+macro-paths: [../composite_core/macros, ../composite_core/tests/generic, ../dbt_scd2/macros, ../dbt_scd2/tests/generic]
+
+# Appends each run's results to dbt_run_log, if that table exists (see models/metadata).
+on-run-end:
+  - "{{ log_run_results(results) }}"
+  - "{{ record_normalization() }}"
+  - "{{ create_conformed_views() }}"
+  - "{{ tag_schemas() }}"
+  - "{{ scd2_audit_failures(results) }}"
+
+vars:
+  demo_feeds: true      # true: read the sample seeds; false: read INTEGRATED_DB staging tables
+  batch: 1              # which sample batches have "arrived" (demo only)
+  reporting: true       # dynamic tables and views on top of the dimensions and facts
+  classification: true  # Snowflake: tag personal columns, which masks them (classification.yml); needs the tags deployed
+  clustering: true      # Snowflake: clustering keys on the large event facts (composite_core/macros/clustering.sql)
+  domain_schemas: true  # Snowflake: a schema per domain (composite_core/macros/schemas.sql); false keeps one
+  reader_role: DBT_COMPOSITE_READER   # Snowflake role that may read the reports and nothing else; '' gives no grants
+  # domains: [orders, reference_data, customer]   # build only these; unset builds everything
+  # Data quality thresholds. These are placeholders: set them for your data.
+  dq_pass_pct: 99                # a score at or above this is PASS
+  dq_warn_pct: 95                # at or above this is WARN, below is FAIL
+  dq_min_key_completeness: 99    # a feed's key columns must be filled at least this often (an error below it)
+  dq_max_age_hours: 48           # a model's newest load must be younger than this (a warning above it)
+  dq_max_drop_pct: 50            # a table losing more than this share of rows since the last run is a warning
+  # Calendar and time-of-day settings. These are business choices: set them for your organisation.
+  calendar_start: '2015-01-01'
+  calendar_end: '2040-12-31'
+  fiscal_year_start_month: 1     # 4 for an April to March fiscal year
+  forecast_as_of_date: null      # 'YYYY-MM-DD' reads the forecast windows as of that day; today when null
+  attribution_window_days: 7     # a campaign click this long before an order takes the credit
+  consent_granted_values: ['granted', 'yes', 'true']   # web event analytics consent that allows joining sessions
+  holidays: []                   # e.g. [{date: '2026-12-25', name: 'Christmas Day'}]
+  dayparts:                      # hours are 0 to 23; a range may wrap past midnight
+    - {name: Breakfast, from_hour: 5, to_hour: 10}
+    - {name: Lunch, from_hour: 11, to_hour: 16}
+    - {name: Dinner, from_hour: 17, to_hour: 21}
+    - {name: Late Night, from_hour: 22, to_hour: 4}
+  shifts:
+    - {name: Morning, from_hour: 6, to_hour: 11}
+    - {name: Afternoon, from_hour: 12, to_hour: 17}
+    - {name: Evening, from_hour: 18, to_hour: 21}
+    - {name: Night, from_hour: 22, to_hour: 5}
+  peak_hours:
+    - {from_hour: 12, to_hour: 13}
+    - {from_hour: 18, to_hour: 20}
+  # Accounting reports. These are business choices: set them for your organisation.
+  reporting_currency: USD        # group currency the accounting reports convert to (needs rates in fact_exchange_rate)
+  budget_scenario_version: null  # which Budget version the variance report reads when several are loaded; null reads all
+  forecast_scenario_version: null
+  close_target_days: 5           # working target for closing a period, in days after period end
+  backdated_days: 30             # a journal posted this many days after its date is flagged as backdated
+  round_amount: 1000             # journals that are an exact multiple of this are flagged as round amounts
+  intercompany_tolerance: 1      # largest intercompany difference, in the reporting currency, still treated as matched
+  match_price_tolerance_pct: 2   # three-way match: billed unit cost within this % of the order unit cost is matched
+  # sectors: [food_service, manufacturing, professional_services, contracts]  # extensions to build; unset builds all
+  # Retail calendar in dim_date (retail_year, retail_quarter, retail_period, retail_week). Unset leaves them empty.
+  # retail_calendar: {pattern: [4, 4, 5], year_end_month: 1, week_end_day: 6, year_end_rule: nearest}
+  #   pattern: weeks in each period of a quarter; year_end_month: month the year ends in;
+  #   week_end_day: last day of the week, 1 = Monday to 7 = Sunday; year_end_rule: nearest (to the month end) or last
+  # read by the scd2 materialization shared from solutions/dbt_scd2
+  # `latest` (the standard): each load adds the newest version of a record. `rebuild`: every version in the feed is
+  # kept, including late ones, which needs a feed that keeps every row it was sent (a rebuild that would lose
+  # history stops the run).
+  history_mode: latest
+  # A run that finds another run writing the same history table stops. The claim is per database, so dev and prod
+  # do not block each other.
+  scd2_lock: true
+  scd2_lock_by_database: true
+  scd2_audit_database: ADMIN_DB
+  scd2_audit_schema: OBSERVABILITY
+  scd2_audit_table: SCD2_RUN_LOG
+
+  # published_by: begin (written by generate_projects.py)
+  published_by:
+    bridge_customer_identity: shared
+    bridge_customer_match: shared
+    bridge_order_promotion: orders
+    code_map: reference_data
+    customer_match_override: reference_data
+    dbt_run_log: metadata
+    demo_stg_dim_agent: demo
+    demo_stg_dim_customer: demo
+    demo_stg_dim_ticket_category: demo
+    demo_stg_fact_customer_interaction: demo
+    demo_stg_fact_support_ticket: demo
+    demo_stg_fact_ticket_message: demo
+    dim_account: sales_crm
+    dim_accounting_period: finance
+    dim_ad__paid_media: paid_media
+    dim_ad_account__paid_media: paid_media
+    dim_ad_campaign: paid_media
+    dim_ad_platform: paid_media
+    dim_agent: customer_service
+    dim_bank_account: finance
+    dim_business_unit: reference_data
+    dim_campaign: reference_data
+    dim_candidate: recruiting
+    dim_channel: reference_data
+    dim_cost_center: finance
+    dim_course: workforce
+    dim_currency: reference_data
+    dim_customer: shared
+    dim_date: reference_data
+    dim_device: reference_data
+    dim_email_campaign: email_marketing
+    dim_email_flow: email_marketing
+    dim_email_list: email_marketing
+    dim_employee: reference_data
+    dim_equipment: sectors_manufacturing
+    dim_feature: product_analytics
+    dim_fixed_asset: finance
+    dim_gl_account: finance
+    dim_job_opening: recruiting
+    dim_lead: sales_crm
+    dim_legal_entity: reference_data
+    dim_location: reference_data
+    dim_membership: customers
+    dim_opportunity: sales_crm
+    dim_opportunity_stage: sales_crm
+    dim_org_unit: reference_data
+    dim_payment_method: reference_data
+    dim_product: products
+    dim_product_user: product_analytics
+    dim_project: work_management
+    dim_promotion: reference_data
+    dim_repository: engineering
+    dim_risk: risk_compliance
+    dim_service: engineering
+    dim_subscription: subscriptions
+    dim_subscription_plan: subscriptions
+    dim_survey: workforce
+    dim_tax_code: finance
+    dim_territory: sales_crm
+    dim_time: reference_data
+    dim_vendor: reference_data
+    dim_weather: reference_data
+    dim_work_item: work_management
+    dq_metrics: data_quality
+    dq_scores: data_quality
+    fact_abandoned_cart: orders
+    fact_ad_performance_daily__marketing: marketing
+    fact_ad_performance_daily__paid_media: paid_media
+    fact_alert: metadata
+    fact_ap_bill: finance
+    fact_ap_payment: finance
+    fact_application: recruiting
+    fact_ar_invoice: finance
+    fact_ar_receipt: finance
+    fact_asset_depreciation: finance
+    fact_attribution_touchpoint: marketing
+    fact_bank_transaction: finance
+    fact_benefit_enrolment: workforce
+    fact_budget_daily: products
+    fact_build_run: engineering
+    fact_campaign_performance: marketing
+    fact_commission: sales_crm
+    fact_contract_event: sectors_contracts
+    fact_contract_obligation: sectors_contracts
+    fact_control_test: risk_compliance
+    fact_corporate_spend: finance
+    fact_customer_feedback: marketing
+    fact_customer_interaction: customer_service
+    fact_customer_score: customers
+    fact_customer_touchpoint: marketing
+    fact_data_request: risk_compliance
+    fact_demand_forecast: supply_chain
+    fact_deployment: engineering
+    fact_digital_interaction: marketing
+    fact_email_campaign_daily: email_marketing
+    fact_email_send: marketing
+    fact_emission: sustainability
+    fact_employee_change: workforce
+    fact_employee_sentiment: workforce
+    fact_event_registration: marketing
+    fact_exchange_rate: reference_data
+    fact_experiment_assignment: product_analytics
+    fact_food_safety_check: sectors_food_service
+    fact_forecast_submission: sales_crm
+    fact_fx_rate_daily: reference_data
+    fact_general_ledger: finance
+    fact_gl_period_balance: finance
+    fact_headcount_plan: workforce
+    fact_incident: engineering
+    fact_intercompany: finance
+    fact_interview: recruiting
+    fact_inventory: products
+    fact_inventory_transaction: supply_chain
+    fact_invoice: subscriptions
+    fact_issue: engineering
+    fact_lease_schedule: finance
+    fact_leave_request: workforce
+    fact_list_snapshot_daily: email_marketing
+    fact_loan_schedule: finance
+    fact_location_target: locations
+    fact_maintenance_job: sectors_manufacturing
+    fact_marketing_spend_daily: marketing
+    fact_membership_activity: customers
+    fact_opportunity_stage_change: sales_crm
+    fact_order: orders
+    fact_order_return: orders
+    fact_order_table_service: sectors_food_service
+    fact_organic_performance: marketing
+    fact_payment: payments
+    fact_payment_dispute: payments
+    fact_payment_transaction: payments
+    fact_payout: payments
+    fact_payroll_summary: workforce
+    fact_performance_review: workforce
+    fact_pipeline_run: metadata
+    fact_pipeline_snapshot_daily: sales_crm
+    fact_price: products
+    fact_project_milestone: sectors_professional_services
+    fact_pull_request: engineering
+    fact_purchase_order: supply_chain
+    fact_quality_inspection: sectors_manufacturing
+    fact_quote: sales_crm
+    fact_receiving: supply_chain
+    fact_report_usage: metadata
+    fact_resource_booking: work_management
+    fact_revenue_schedule: finance
+    fact_safety_incident: workforce
+    fact_sales_activity: sales_crm
+    fact_sales_quota: sales_crm
+    fact_shift_labor: workforce
+    fact_shipment: orders
+    fact_subscription_mrr_movement: subscriptions
+    fact_support_ticket: customer_service
+    fact_table_reservation: sectors_food_service
+    fact_target: reference_data
+    fact_tax_transaction: finance
+    fact_ticket_message: customer_service
+    fact_time_punch: workforce
+    fact_timesheet_entry: sectors_professional_services
+    fact_training_progress: workforce
+    fact_usage_record: subscriptions
+    fact_user_event: product_analytics
+    fact_user_session: product_analytics
+    fact_vendor_performance_monthly: supply_chain
+    fact_weather: locations
+    fact_web_event: marketing
+    fact_web_session: marketing
+    fact_work_item_status_change: work_management
+    fact_work_order: sectors_manufacturing
+    normalization_model: metadata
+    normalization_model_column: metadata
+    standard_code: reference_data
+  # published_by: end
+
+models:
+  composite:
+    # merge on Snowflake; DuckDB runs the same models locally with delete+insert
+    +incremental_strategy: "{{ 'merge' if target.type == 'snowflake' else 'delete+insert' }}"
+    # table and column descriptions in the model yml become Snowflake comments
+    +persist_docs: {relation: true, columns: true}
+    # A rebuilt table loses change tracking, and the dynamic tables on top of it then cannot refresh.
+    # and a rebuilt one loses its classification tags, so they are set again (hardening plan H5)
+    +post-hook:
+      - "{{ keep_change_tracking() }}"
+      - "{{ classify_columns() }}"
+      - "{{ apply_clustering() }}"

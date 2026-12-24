@@ -1,0 +1,3 @@
+models:
+- fact_contract_event
+- fact_contract_obligation

@@ -1,0 +1,373 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: dim_customer_preference
+    description: "Customer preference & consent dimension for content interests, channels, and blackout windows. dbt composite model: Type 1 dimension; key preference_key is a hash of the business key (customer_id, preference_type); feed INTEGRATED_DB.CUSTOMERS.stg_dim_customer_preference."
+    config:
+      meta:
+        dq:
+          key: preference_key
+          required: [preference_key, customer_id, preference_type]
+          dup_feed: [customers, stg_dim_customer_preference]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: preference_key}
+    columns:
+      - name: preference_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier; part of the key of the customer preference."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "preference_key <> '-1'"}
+      - name: source_system
+        description: "Origin system delivering preference data"
+      - name: preference_type
+        description: "Type of preference (Content, Channel, Frequency, Social)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "preference_key <> '-1'"}
+      - name: preference_value
+        description: "Value or label representing the preference"
+      - name: social_platform
+        description: "Platform when preference is social-specific (Instagram, TikTok, etc.)"
+      - name: content_interest
+        description: "Interest category (Wellness, Promotions, Recipes)"
+      - name: send_frequency
+        description: "Preferred outreach cadence (Daily, Weekly, Monthly, Triggered)"
+      - name: quiet_hours_start
+        description: "Start of do-not-disturb window in customer timezone"
+      - name: quiet_hours_end
+        description: "End of do-not-disturb window"
+      - name: blackout_start_date
+        description: "Start date of temporary blackout period"
+      - name: blackout_end_date
+        description: "End date of temporary blackout period"
+      - name: is_opted_in
+        description: "True when customer explicitly opted into this preference/channel"
+      - name: opt_in_source
+        description: "Where consent was captured (Web, App, Store, Social)"
+      - name: opt_in_timestamp
+        description: "Timestamp of most recent opt-in"
+      - name: opt_out_timestamp
+        description: "Timestamp of most recent opt-out"
+      - name: preference_rank
+        description: "Rank ordering when multiple preferences exist of same type"
+      - name: notes
+        description: "Free-form metadata or preference attributes JSON"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_customer_score
+    description: "Customer scoring fact storing model outputs for propensity, churn, and affinity use cases. dbt composite model: Fact; key customer_score_key is a hash of the grain (customer_id, score_type, score_date, model_run_id); feed INTEGRATED_DB.CUSTOMERS.stg_fact_customer_score."
+    config:
+      meta:
+        dq:
+          key: customer_score_key
+          required: [customer_score_key, customer_id, score_type, score_date, model_run_id]
+          non_negative: [lookback_window_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [customers, stg_fact_customer_score]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: customer_score_key
+        description: "Surrogate key for score record Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier; part of the key of the customer score."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: score_type
+        description: "Score type (Churn, Propensity, Lifetime Value, Affinity)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: score_name
+        description: "Specific model name or version (e.g., CHURN_V3)"
+      - name: score_value
+        description: "Numeric value generated by model"
+      - name: score_percentile
+        description: "Percentile ranking (0-100)"
+      - name: score_bucket
+        description: "Bucket label (High, Medium, Low)"
+      - name: score_date
+        description: "Business date representing score effective date"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: lookback_window_days
+        description: "Lookback window used by model"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: model_version
+        description: "Model or notebook version identifier"
+      - name: model_run_id
+        description: "Unique execution/run identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: threshold_low
+        description: "Lower threshold for bucket segmentation"
+      - name: threshold_high
+        description: "Upper threshold for bucket segmentation"
+      - name: is_actionable
+        description: "True when score meets action criteria"
+      - name: next_best_action
+        description: "Recommended action (Promo, Outreach, Suppress)"
+      - name: score_explanation
+        description: "Explainability payload (feature contributions, SHAP values)"
+      - name: source_system
+        description: "Modeling or ML platform (Snowpark, SageMaker, Databricks)"
+      - name: batch_id
+        description: "ETL or model batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_membership
+    description: "History of the membership: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_membership."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_membership')}}}]
+  - name: dim_membership
+    description: "Membership/loyalty dimension (SCD2) using MD5 hashdiff to reduce unnecessary versioning. dbt composite model: Type 2 dimension; key membership_key is a hash of the business key (membership_id); feed INTEGRATED_DB.CUSTOMERS.stg_dim_membership."
+    config:
+      meta:
+        dq:
+          key: membership_key
+          required: [membership_key, membership_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: membership_key}
+    columns:
+      - name: membership_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: membership_durable_key
+        description: "The same for every version of one membership."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL=current)"
+      - name: md5_hash
+        description: "Hashdiff (hex) of Type-2 tracked attributes to detect changes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: membership_id
+        description: "Unique membership ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "membership_key <> '-1'"}
+      - name: customer_id
+        description: "Customer business ID (denormalised)"
+      - name: program_name
+        description: "Membership/loyalty program name"
+      - name: program_type
+        description: "Program type (Loyalty, Subscription, VIP, Employee)"
+      - name: membership_tier
+        description: "Tier (Bronze, Silver, Gold, Platinum, Diamond)"
+      - name: tier_rank
+        description: "Numeric tier rank"
+      - name: enrollment_date
+        description: "Enrolment date"
+      - name: enrollment_channel
+        description: "Enrolment channel"
+      - name: membership_status
+        description: "Status (Active, Suspended, Expired, Cancelled)"
+      - name: renewal_date
+        description: "Next renewal date"
+      - name: expiration_date
+        description: "Expiration date"
+      - name: cancellation_date
+        description: "Cancellation date"
+      - name: cancellation_reason
+        description: "Cancellation reason"
+      - name: points_balance
+        description: "Current points balance"
+      - name: points_earned_lifetime
+        description: "Lifetime points earned"
+      - name: points_redeemed_lifetime
+        description: "Lifetime points redeemed"
+      - name: tier_qualifying_spend
+        description: "Spend toward next tier"
+      - name: tier_qualifying_threshold
+        description: "Spend threshold for next tier"
+      - name: is_paid_membership
+        description: "Paid subscription flag"
+      - name: subscription_fee
+        description: "Subscription fee"
+      - name: subscription_frequency
+        description: "Billing frequency"
+      - name: payment_method
+        description: "Payment method"
+      - name: auto_renew
+        description: "Auto-renewal enabled"
+      - name: last_activity_date
+        description: "Last membership activity date"
+      - name: days_since_activity
+        description: "Days since last activity"
+      - name: total_visits
+        description: "Total visits since enrolment"
+      - name: total_transactions
+        description: "Total member transactions"
+      - name: member_lifetime_value
+        description: "Lifetime value as member"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_membership_activity
+    description: "Membership loyalty activity fact capturing earns, redemptions, adjustments, and tier changes. dbt composite model: Fact; key membership_activity_key is a hash of the grain (membership_id, customer_id, date_key, activity_type); feed INTEGRATED_DB.CUSTOMERS.stg_fact_membership_activity."
+    config:
+      meta:
+        dq:
+          key: membership_activity_key
+          required: [membership_activity_key, membership_id, customer_id, date_key, activity_type]
+          freshness: {column: load_timestamp}
+          dup_feed: [customers, stg_fact_membership_activity]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: membership_activity_key
+        description: "Surrogate key for membership activity Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: membership_key
+        description: "FK to DIM_MEMBERSHIP Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_membership'), field: membership_key}
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: promotion_key
+        description: "FK to DIM_PROMOTION when triggered by a promotion Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_promotion')", field: promotion_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: membership_id
+        description: "Business identifier; part of the key of the membership activity."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier; part of the key of the membership activity."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "Date surrogate key"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "Time surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: activity_type
+        description: "Type (Earn, Redeem, Adjustment, Bonus, Tier Evaluation)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: activity_subtype
+        description: "Subtype or reward campaign identifier"
+      - name: points_earned
+        description: "Points earned"
+      - name: points_redeemed
+        description: "Points redeemed"
+      - name: tier_name_before
+        description: "Tier before activity"
+      - name: tier_name_after
+        description: "Tier after activity"
+      - name: qualifying_spend_amount
+        description: "Spend contributing to tier qualification"
+      - name: activity_value_amount
+        description: "Monetary value of activity (gift card, coupon, etc.)"
+      - name: order_id
+        description: "Related order identifier when applicable"
+      - name: promotion_id
+        description: "Business identifier of the promotion; used to find `promotion_key`."
+      - name: source_system
+        description: "Source loyalty platform"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

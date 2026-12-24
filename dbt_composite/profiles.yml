@@ -1,0 +1,39 @@
+composite:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/composite.duckdb"
+      schema: main
+      threads: 1
+      attach:
+        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/admin_db.duckdb"   # stands in for ADMIN_DB
+          alias: admin_db
+        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/integrated_db.duckdb"
+          alias: INTEGRATED_DB
+        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/models_db.duckdb"
+          alias: MODELS_DB
+        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/feeds_db.duckdb"   # empty test feeds
+          alias: DBT_FEEDS_DB
+    # Not run yet. MODELS_DB holds native tables of the same names, so build into another database:
+    # tools/dbt_pipeline.py uses DBT_COMPOSITE_DB and picks the key-pair target when a key is given.
+    snowflake_key:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_SV_DT') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DEMO_DB') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'DBT_COMPOSITE') }}"
+      threads: 4
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'WH_SV_DT') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DEMO_DB') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'DBT_COMPOSITE') }}"
+      threads: 4

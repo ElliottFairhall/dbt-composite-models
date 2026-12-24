@@ -1,0 +1,214 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/ORDERS/V064__semantic_models/orders_semantic_model.yaml
+name: orders_semantic_model
+description: Semantic model for Orders domain, covering sales, customers, and products.
+tables:
+- name: customers
+  description: Customer dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: REFERENCE_DATA
+    table: DIM_CUSTOMER
+  primary_key:
+    columns:
+    - CUSTOMER_KEY
+  dimensions:
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: customer_segment
+    expr: CUSTOMER_SEGMENT
+    data_type: VARCHAR
+    sample_values:
+    - VIP
+    - Returning
+    - New
+    - At-Risk
+  - name: country
+    expr: COUNTRY_CODE
+    data_type: VARCHAR
+  - name: customer_name
+    expr: FULL_NAME
+    data_type: VARCHAR
+- name: products
+  description: Product dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: PRODUCTS
+    table: DIM_PRODUCT
+  primary_key:
+    columns:
+    - PRODUCT_KEY
+  dimensions:
+  - name: product_key
+    expr: PRODUCT_KEY
+    data_type: VARCHAR
+  - name: product_name
+    expr: PRODUCT_NAME
+    data_type: VARCHAR
+  - name: category
+    expr: CATEGORY_LEVEL_1
+    data_type: VARCHAR
+    sample_values:
+    - Electronics
+    - Home
+    - Apparel
+    - Beauty
+- name: order_lines
+  description: "Order lines from every channel, with cost and margin."
+  base_table:
+    database: MODELS_DB
+    schema: ORDERS
+    table: FACT_ORDER
+  primary_key:
+    columns:
+    - ORDER_LINE_KEY
+  time_dimensions:
+  - name: order_timestamp
+    expr: ORDER_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: order_id
+    expr: ORDER_ID
+    data_type: VARCHAR
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: product_key
+    expr: PRODUCT_KEY
+    data_type: VARCHAR
+  - name: location_key
+    expr: LOCATION_KEY
+    data_type: VARCHAR
+  - name: order_channel
+    expr: ORDER_CHANNEL
+    data_type: VARCHAR
+    synonyms:
+    - sales_channel
+    sample_values:
+    - POS
+    - Online
+  - name: order_status
+    expr: ORDER_STATUS
+    data_type: VARCHAR
+    sample_values:
+    - Completed
+    - Cancelled
+  - name: is_returned
+    expr: IS_RETURNED
+    data_type: BOOLEAN
+  facts:
+  - name: quantity
+    expr: QUANTITY
+    data_type: NUMBER
+  - name: line_total_amount
+    expr: LINE_TOTAL_AMOUNT
+    data_type: NUMBER
+  - name: line_cost_amount
+    expr: LINE_COST_AMOUNT
+    data_type: NUMBER
+  - name: line_profit_amount
+    expr: LINE_PROFIT_AMOUNT
+    data_type: NUMBER
+  - name: line_discount_amount
+    expr: LINE_DISCOUNT_AMOUNT
+    data_type: NUMBER
+  - name: refund_amount
+    expr: REFUND_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: net_sales
+    expr: SUM(line_total_amount)
+    description: "Sales value of the order lines."
+    synonyms:
+    - sales
+    - revenue
+    - total_revenue
+  - name: total_orders
+    expr: COUNT(DISTINCT order_id)
+    description: "Number of orders."
+    synonyms:
+    - order_volume
+    - transaction_count
+  - name: average_order_value
+    expr: SUM(line_total_amount) / NULLIF(COUNT(DISTINCT order_id), 0)
+    description: "Sales per order (AOV)."
+    synonyms:
+    - avg_ticket_size
+  - name: cost_of_goods_sold
+    expr: SUM(line_cost_amount)
+    description: "Cost of the goods sold."
+    synonyms:
+    - cogs
+  - name: gross_margin
+    expr: SUM(line_total_amount) - SUM(line_cost_amount)
+    description: "Sales less cost of goods sold."
+    synonyms:
+    - gross_profit
+  - name: gross_margin_pct
+    expr: (SUM(line_total_amount) - SUM(line_cost_amount)) / NULLIF(SUM(line_total_amount), 0)
+    description: "Gross margin over sales."
+  - name: discount_rate
+    expr: SUM(line_discount_amount) / NULLIF(SUM(line_total_amount) + SUM(line_discount_amount), 0)
+    description: "Discount over sales before discount."
+  - name: line_return_rate
+    expr: AVG(CASE WHEN is_returned THEN 1 ELSE 0 END)
+    description: "Share of order lines returned."
+- name: returns
+  description: "Returned order lines."
+  base_table:
+    database: MODELS_DB
+    schema: ORDERS
+    table: FACT_ORDER_RETURN
+  primary_key:
+    columns:
+    - ORDER_RETURN_KEY
+  dimensions:
+  - name: order_line_key
+    expr: ORDER_LINE_KEY
+    data_type: VARCHAR
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: return_type
+    expr: RETURN_TYPE
+    data_type: VARCHAR
+  - name: return_reason
+    expr: RETURN_REASON_CODE
+    data_type: VARCHAR
+  - name: return_status
+    expr: RETURN_STATUS
+    data_type: VARCHAR
+  facts:
+  - name: return_amount
+    expr: RETURN_AMOUNT
+    data_type: NUMBER
+  - name: restock_fee_amount
+    expr: RESTOCK_FEE_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: returns
+    expr: COUNT(*)
+    description: "Number of returned lines."
+  - name: return_value
+    expr: SUM(return_amount)
+    description: "Value refunded or credited for returns."
+    synonyms:
+    - refunds
+relationships:
+- name: order_lines_to_customers
+  left_table: order_lines
+  right_table: customers
+  relationship_columns:
+  - left_column: customer_key
+    right_column: customer_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: order_lines_to_products
+  left_table: order_lines
+  right_table: products
+  relationship_columns:
+  - left_column: product_key
+    right_column: product_key
+  relationship_type: many_to_one
+  join_type: left_outer

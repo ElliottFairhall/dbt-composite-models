@@ -1,0 +1,561 @@
+version: 2
+
+models:
+
+  - name: dim_project
+    description: "Project, engagement, matter or board: client, manager, billing type, status, dates and budget in hours, fees and cost. One row per project, shared by work items, timesheets and milestones. dbt composite model: Type 1 dimension; key project_key is a hash of the business key (project_id); feed INTEGRATED_DB.WORK_MANAGEMENT.stg_dim_project."
+    config:
+      meta:
+        dq:
+          key: project_key
+          required: [project_key, project_id]
+          non_negative: [budget_hours, budget_amount, budget_cost]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [work_management, stg_dim_project]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: project_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: project_key
+        description: "Key of the project: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "Key of the customer this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: project_manager_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: project_id
+        description: "Business identifier of the project, engagement or matter."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "project_key <> '-1'"}
+      - name: budget_hours
+        description: "Hours budgeted for the project."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: budget_amount
+        description: "Fees budgeted or contracted for the project."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: budget_cost
+        description: "Internal cost budgeted for the project."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: budget_margin_amount
+        description: "Calculated: (c.budget_amount - c.budget_cost)"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: project_code
+        description: "Short code of the project."
+      - name: project_name
+        description: "Display name of the project."
+      - name: customer_id
+        description: "Client the project is for (matches customer_id in the customer feed); empty for internal projects."
+      - name: project_manager_id
+        description: "Employee who manages the project (matches employee_id in the employee feed)."
+      - name: legal_entity_id
+        description: "Entity that contracts and bills the project (matches legal_entity_id in the legal entity feed)."
+      - name: parent_project_id
+        description: "Programme or umbrella project above this one; empty at the top."
+      - name: opportunity_id
+        description: "Sales opportunity the project came from."
+      - name: cost_center_id
+        description: "Cost centre the project's internal cost goes to."
+      - name: project_type
+        description: "Client, Internal, Pre-Sales or Support."
+      - name: practice_area
+        description: "Service line or practice delivering the project."
+      - name: billing_type
+        description: "Time and Materials, Fixed Fee, Retainer, Milestone or Non-Billable; other values go through the project_billing_type code set."
+      - name: status
+        description: "Proposed, Active, On Hold, Completed or Cancelled; other values go through the project_status code set."
+      - name: start_date
+        description: "Date the project starts."
+      - name: end_date
+        description: "Date the project is planned or was finished."
+      - name: currency_code
+        description: "Currency of the amounts (ISO 4217 code)."
+      - name: is_billable
+        description: "True when the project bills the client."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: dim_work_item
+    description: "Work item: a task, subtask, epic, story or bug from a work management tool, with status, priority, project, sprint, assignee, dates, estimate against hours logged, and flags for open, complete and late. One row per item, latest values; status moves are in fact_work_item_status_change. dbt composite model: Type 1 dimension; key work_item_key is a hash of the business key (work_item_id); feed INTEGRATED_DB.WORK_MANAGEMENT.stg_dim_work_item."
+    config:
+      meta:
+        dq:
+          key: work_item_key
+          required: [work_item_key, work_item_id]
+          non_negative: [estimate_hours, actual_hours, story_points]
+          ordered:
+          - [start_date, due_date]
+          - [created_timestamp, completed_timestamp]
+          dup_feed: [work_management, stg_dim_work_item]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: work_item_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= due_date"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "created_timestamp <= completed_timestamp"}
+          config: {severity: warn}
+    columns:
+      - name: work_item_key
+        description: "Key of the work item: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: project_key
+        description: "Key of the project this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_project'), field: project_key}
+      - name: sprint_key
+        description: "Key of the sprint this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_sprint'), field: sprint_key}
+      - name: assignee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: reporter_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: work_item_id
+        description: "Business identifier of the task, subtask, epic or story in the work management tool."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "work_item_key <> '-1'"}
+      - name: estimate_hours
+        description: "Hours estimated for the item."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: actual_hours
+        description: "Hours logged against the item."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: story_points
+        description: "Size of the item in story points, if the team estimates that way."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: work_item_code
+        description: "Reference people use for it, for example a task number or ticket key."
+      - name: title
+        description: "Short name of the work item."
+      - name: item_type
+        description: "Task, Subtask, Epic, Story, Bug or Milestone; other values go through the work_item_type code set."
+      - name: status
+        description: "Not Started, In Progress, In Review, Blocked, Done or Cancelled; other values go through the work_item_status code set."
+      - name: status_label
+        description: "The status name exactly as the tool shows it, kept for reference."
+      - name: priority
+        description: "Low, Medium, High or Urgent; other values go through the work_priority code set."
+      - name: project_id
+        description: "Project, board or workspace the item belongs to (matches project_id in the project feed)."
+      - name: sprint_id
+        description: "Sprint or iteration the item is planned in (matches sprint_id in the sprint feed)."
+      - name: parent_work_item_id
+        description: "Item above this one: the parent task or the epic; empty at the top."
+      - name: section_name
+        description: "Board column, section or list the item sits in."
+      - name: team_name
+        description: "Team that owns the item."
+      - name: assignee_employee_id
+        description: "Employee the item is assigned to (matches employee_id in the employee feed)."
+      - name: reporter_employee_id
+        description: "Employee who raised it (matches employee_id in the employee feed)."
+      - name: created_timestamp
+        description: "When the item was created."
+      - name: start_date
+        description: "Date work is planned to start."
+      - name: due_date
+        description: "Date the item is due."
+      - name: completed_timestamp
+        description: "When the item was completed; empty while open."
+      - name: percent_complete
+        description: "Progress, 0 to 100."
+      - name: is_blocked
+        description: "True while something is stopping the item."
+      - name: blocked_reason
+        description: "What is stopping the item."
+      - name: labels
+        description: "Tags on the item, separated by commas."
+      - name: is_archived
+        description: "True when the item has been archived or deleted in the tool."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: dim_sprint
+    description: "Sprint, iteration or cycle: project, team, status, dates, points and items committed and completed, and the share of committed points finished. One row per sprint. dbt composite model: Type 1 dimension; key sprint_key is a hash of the business key (sprint_id); feed INTEGRATED_DB.WORK_MANAGEMENT.stg_dim_sprint."
+    config:
+      meta:
+        dq:
+          key: sprint_key
+          required: [sprint_key, sprint_id]
+          non_negative: [committed_points, completed_points, committed_items, completed_items]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [work_management, stg_dim_sprint]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: sprint_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: sprint_key
+        description: "Key of the sprint: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: project_key
+        description: "Key of the project this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_project'), field: project_key}
+      - name: sprint_id
+        description: "Business identifier of the sprint, iteration or cycle."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "sprint_key <> '-1'"}
+      - name: committed_points
+        description: "Story points the team committed to at the start."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: completed_points
+        description: "Story points finished by the end."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: committed_items
+        description: "Items the team committed to at the start."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: completed_items
+        description: "Items finished by the end."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: sprint_name
+        description: "Display name of the sprint."
+      - name: project_id
+        description: "Project or board the sprint belongs to (matches project_id in the project feed)."
+      - name: team_name
+        description: "Team running the sprint."
+      - name: status
+        description: "Planned, Active, Completed or Cancelled; other values go through the sprint_status code set."
+      - name: goal
+        description: "What the sprint is meant to achieve."
+      - name: start_date
+        description: "First day of the sprint."
+      - name: end_date
+        description: "Last day of the sprint."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_work_item_status_change
+    description: "Work item status change fact at move grain: when an item went from one status to another and who moved it. Use it for time in status, cycle time and where work gets stuck. dbt composite model: Fact; key status_change_key is a hash of the grain (status_change_id); feed INTEGRATED_DB.WORK_MANAGEMENT.stg_fact_work_item_status_change."
+    config:
+      meta:
+        dq:
+          key: status_change_key
+          required: [status_change_key, status_change_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [work_management, stg_fact_work_item_status_change]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: status_change_key
+        description: "Key of the work item status change: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: work_item_key
+        description: "Key of the work item this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_work_item'), field: work_item_key}
+      - name: changed_by_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: status_change_id
+        description: "Business identifier of the status change."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: changed_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: work_item_id
+        description: "Item that moved (matches work_item_id in the work item feed)."
+      - name: from_status
+        description: "Status before the move; empty when the item was created."
+      - name: to_status
+        description: "Status after the move; mapped through the work_item_status code set."
+      - name: changed_timestamp
+        description: "When the move happened."
+      - name: changed_by_employee_id
+        description: "Employee who made the move (matches employee_id in the employee feed)."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_work_item_monthly
+    description: "Work items by month and project: opened, completed, the open backlog at month end, items completed late, story points completed and average days from creation to completion. Backlog counts items created less items completed, so cancelled items stay in it until they are completed or archived. dbt composite model: table built by its own SQL; key work_item_monthly_key is a hash of the grain (month_start_date, project_key); reads dim_work_item."
+    config:
+      meta:
+        dq:
+          key: work_item_monthly_key
+          required: [work_item_monthly_key, month_start_date, project_key]
+          non_negative: [opened_count, completed_count, late_completed_count, completed_story_points]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: work_item_monthly_key
+        description: "Key of the row: one per month and project."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: project_key
+        description: "Project the work items belong to."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: opened_count
+        description: "Work items created in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: completed_count
+        description: "Work items completed in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: late_completed_count
+        description: "Work items completed in the month after their due date."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: completed_story_points
+        description: "Story points of the work items completed in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+  - name: fact_resource_booking
+    description: "One row per person booked to a project for a period."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: resource_booking_key
+          required: [resource_booking_key, booking_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [work_management, stg_fact_resource_booking]
+    columns:
+      - name: resource_booking_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: project_key
+        description: "FK to DIM_PROJECT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_project'), field: project_key}
+      - name: employee_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: booking_id
+        description: "Business identifier; part of the key of the resource booking."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: project_id
+        description: "Business identifier of the project; used to find `project_key`."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: stg_project_risk
+    description: "Cleaned feed of the project risk or issue, with the key and change hash the history table needs."
+  - name: ods_project_risk
+    description: "History of the project risk or issue: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_project_risk')}}}]
+  - name: dim_project_risk
+    description: "Project risk or issue dimension: one row per version of each project risk or issue, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: project_risk_key}
+    config:
+      meta:
+        dq:
+          key: project_risk_key
+          required: [project_risk_key, project_risk_id]
+    columns:
+      - name: project_risk_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: project_risk_durable_key
+        description: "The same for every version of one project risk or issue."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: project_key
+        description: "FK to DIM_PROJECT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_project'), field: project_key}
+      - name: owner_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: project_risk_id
+        description: "Business identifier; part of the key of the project risk."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "project_risk_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: project_id
+        description: "Business identifier of the project; used to find `project_key`."
+      - name: owner_employee_id
+        description: "Business identifier of the employee; used to find `owner_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

@@ -1,0 +1,342 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: dim_job_opening
+    description: "SCD Type 1 dimension for job requisitions and openings. Natural key: JOB_ID + SOURCE_SYSTEM. No history — current state only. IS_OPEN pre-computed for efficient pipeline dashboards. dbt composite model: Type 1 dimension; key job_key is a hash of the business key (job_id, source_system); feed INTEGRATED_DB.RECRUITING.stg_dim_job_opening."
+    config:
+      meta:
+        dq:
+          key: job_key
+          required: [job_key, job_id, source_system]
+          dup_feed: [recruiting, stg_dim_job_opening]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: job_key}
+    columns:
+      - name: job_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: is_open
+        description: "Pre-computed: TRUE if STATUS = open"
+      - name: job_id
+        description: "Natural key from ATS platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "job_key <> '-1'"}
+      - name: job_title
+        description: "Job title as posted"
+      - name: department
+        description: "Hiring department"
+      - name: team_name
+        description: "Specific team within department"
+      - name: location
+        description: "Job location or Remote"
+      - name: employment_type
+        description: "Employment type: full_time | part_time | contract | intern"
+      - name: seniority_level
+        description: "Level: intern | junior | mid | senior | staff | principal | lead | manager | director | vp | exec"
+      - name: status
+        description: "Requisition status: open | on_hold | filled | closed | cancelled"
+      - name: opened_date
+        description: "Date requisition was approved and opened"
+      - name: filled_date
+        description: "Date requisition was filled (NULL if still open)"
+      - name: closed_date
+        description: "Date requisition was closed or cancelled"
+      - name: target_salary_min
+        description: "Minimum of target salary band"
+      - name: target_salary_max
+        description: "Maximum of target salary band"
+      - name: salary_currency
+        description: "ISO 4217 currency code"
+      - name: headcount_target
+        description: "Number of hires planned for this requisition"
+      - name: is_backfill
+        description: "TRUE if replacing a departing employee"
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "job_key <> '-1'"}
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: stg_loaded_at
+        description: "When the row reached staging; picks the latest row of each job opening."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_candidate
+    description: "SCD Type 1 dimension for candidate profiles. Natural key: CANDIDATE_ID + SOURCE_SYSTEM. No history — current state only. PII columns (FIRST_NAME, LAST_NAME, EMAIL) should have masking policies applied for non-HR roles. dbt composite model: Type 1 dimension; key candidate_key is a hash of the business key (candidate_id, source_system); feed INTEGRATED_DB.RECRUITING.stg_dim_candidate."
+    config:
+      meta:
+        dq:
+          key: candidate_key
+          required: [candidate_key, candidate_id, source_system]
+          dup_feed: [recruiting, stg_dim_candidate]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: candidate_key}
+    columns:
+      - name: candidate_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: candidate_id
+        description: "Natural key from ATS platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "candidate_key <> '-1'"}
+      - name: first_name
+        description: "Candidate first name — apply masking policy for non-HR roles"
+      - name: last_name
+        description: "Candidate last name — apply masking policy for non-HR roles"
+      - name: email
+        description: "Primary contact email — apply masking policy for non-HR roles"
+      - name: location
+        description: "Candidate current location or city"
+      - name: years_experience
+        description: "Total years of professional experience"
+      - name: highest_education
+        description: "Highest education level"
+      - name: source_channel
+        description: "How candidate entered pipeline: referral | job_board | linkedin | career_page | agency | event"
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "candidate_key <> '-1'"}
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: stg_loaded_at
+        description: "When the row reached staging; picks the latest row of each candidate."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_application
+    description: "Accumulating snapshot fact for job applications. Natural key: APPLICATION_ID + SOURCE_SYSTEM. All stage timestamps update as candidate progresses. Pre-computed flags and time metrics for efficient pipeline reporting. Grain: one row per application. dbt composite model: Fact; key application_key is a hash of the grain (application_id, source_system); feed INTEGRATED_DB.RECRUITING.stg_fact_application."
+    config:
+      meta:
+        dq:
+          key: application_key
+          required: [application_key, application_id, source_system]
+          not_future: [applied_at]
+          ordered:
+          - [applied_at, screened_at]
+          - [applied_at, hired_at]
+          - [applied_at, offer_at]
+          freshness: {column: stg_loaded_at}
+          dup_feed: [recruiting, stg_fact_application]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "applied_at <= screened_at"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "applied_at <= hired_at"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "applied_at <= offer_at"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: stg_loaded_at, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: application_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: job_key
+        description: "FK → RECRUITING.DIM_JOB_OPENING (-1 = unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_job_opening'), field: job_key}
+      - name: candidate_key
+        description: "FK → RECRUITING.DIM_CANDIDATE (-1 = unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_candidate'), field: candidate_key}
+      - name: applied_date_key
+        description: "FK → REFERENCE_DATA.DIM_DATE (application submitted date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: hired_date_key
+        description: "FK → REFERENCE_DATA.DIM_DATE (hire date, NULL until hired)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: days_to_first_screen
+        description: "Days from APPLIED_AT to SCREENED_AT (pre-computed)"
+      - name: days_to_hire
+        description: "Days from APPLIED_AT to HIRED_AT — time-to-hire metric (pre-computed)"
+      - name: days_to_offer
+        description: "Days from APPLIED_AT to OFFER_AT (pre-computed)"
+      - name: is_active
+        description: "Pre-computed: TRUE if CURRENT_STAGE NOT IN (hired, rejected, withdrawn)"
+      - name: is_hired
+        description: "Pre-computed: TRUE if HIRED_AT IS NOT NULL"
+      - name: is_rejected
+        description: "Pre-computed: TRUE if REJECTED_AT IS NOT NULL"
+      - name: is_withdrawn
+        description: "Pre-computed: TRUE if WITHDRAWN_AT IS NOT NULL"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: application_id
+        description: "Natural key from ATS platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: job_id
+        description: "Source job ID for deduplication and debugging"
+      - name: candidate_id
+        description: "Source candidate ID for deduplication and debugging"
+      - name: current_stage
+        description: "Current pipeline stage"
+      - name: applied_at
+        description: "UTC timestamp application was submitted"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: screened_at
+        description: "UTC timestamp resume screen completed"
+      - name: phone_interview_at
+        description: "UTC timestamp first phone interview completed"
+      - name: technical_at
+        description: "UTC timestamp technical assessment completed"
+      - name: onsite_at
+        description: "UTC timestamp onsite interview completed"
+      - name: offer_at
+        description: "UTC timestamp offer extended"
+      - name: hired_at
+        description: "UTC timestamp candidate accepted and hired"
+      - name: rejected_at
+        description: "UTC timestamp application rejected"
+      - name: withdrawn_at
+        description: "UTC timestamp candidate withdrew"
+      - name: rejection_reason
+        description: "Reason for rejection"
+      - name: offer_salary
+        description: "Offered salary amount (NULL until offer stage)"
+      - name: offer_currency
+        description: "ISO 4217 currency code"
+      - name: recruiter_id
+        description: "ID of assigned recruiter"
+      - name: hiring_manager_id
+        description: "ID of hiring manager"
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "Ingestion batch identifier"
+      - name: stg_loaded_at
+        description: "When the row reached staging; picks the latest row of each application."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_interview
+    description: "Mutable upsert fact for individual interview events. Natural key: INTERVIEW_ID + SOURCE_SYSTEM. COMPLETED_AT, OVERALL_SCORE, SCORECARD_SUBMITTED, and STATUS update as scorecards are submitted. Pre-computed flags for efficient interviewer analysis. Grain: one row per interview. dbt composite model: Fact; key interview_key is a hash of the grain (interview_id, source_system); feed INTEGRATED_DB.RECRUITING.stg_fact_interview."
+    config:
+      meta:
+        dq:
+          key: interview_key
+          required: [interview_key, interview_id, source_system]
+          non_negative: [duration_minutes]
+          ordered:
+          - [scheduled_at, completed_at]
+          freshness: {column: stg_loaded_at}
+          dup_feed: [recruiting, stg_fact_interview]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "scheduled_at <= completed_at"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: stg_loaded_at, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: interview_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: candidate_key
+        description: "FK → RECRUITING.DIM_CANDIDATE (-1 = unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_candidate'), field: candidate_key}
+      - name: job_key
+        description: "FK → RECRUITING.DIM_JOB_OPENING (-1 = unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_job_opening'), field: job_key}
+      - name: application_key
+        description: "FK → RECRUITING.FACT_APPLICATION (-1 = unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_application'), field: application_key}
+              config: {where: "application_key <> '-1'"}
+      - name: scheduled_date_key
+        description: "FK → REFERENCE_DATA.DIM_DATE (interview scheduled date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: is_completed
+        description: "Pre-computed: TRUE if STATUS = completed"
+      - name: is_no_show
+        description: "Pre-computed: TRUE if STATUS = no_show"
+      - name: is_positive_recommendation
+        description: "Pre-computed: TRUE if RECOMMENDATION IN (strong_yes, yes)"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: interview_id
+        description: "Natural key from ATS platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: application_id
+        description: "Source application ID for deduplication and debugging"
+      - name: candidate_id
+        description: "Business identifier of the candidate; used to find `candidate_key`."
+      - name: job_id
+        description: "Business identifier of the job opening; used to find `job_key`."
+      - name: interview_type
+        description: "Type: phone_screen | technical | behavioural | onsite | panel | take_home"
+      - name: interview_round
+        description: "Interview sequence number within application"
+      - name: scheduled_at
+        description: "UTC timestamp when interview was scheduled to occur"
+      - name: completed_at
+        description: "UTC timestamp when interview concluded"
+      - name: duration_minutes
+        description: "Actual duration of the interview in minutes"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: interviewer_id
+        description: "ID of the interviewer"
+      - name: scorecard_submitted
+        description: "TRUE if interviewer submitted a scorecard"
+      - name: overall_score
+        description: "Interviewer overall score 1–4"
+      - name: recommendation
+        description: "Outcome recommendation: strong_yes | yes | no | strong_no | hold"
+      - name: status
+        description: "Interview status: scheduled | completed | cancelled | no_show"
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "Ingestion batch identifier"
+      - name: stg_loaded_at
+        description: "When the row reached staging; picks the latest row of each interview."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

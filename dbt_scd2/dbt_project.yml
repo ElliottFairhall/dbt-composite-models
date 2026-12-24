@@ -1,0 +1,35 @@
+name: scd2_demo
+version: '1.0.0'
+config-version: 2
+profile: scd2_demo
+
+model-paths: [models]
+seed-paths: [seeds]
+test-paths: [tests]
+macro-paths: [macros]
+
+vars:
+  batch: 1              # which landing batch is visible to the raw demo views
+  with_phone: false     # schema-drift scenario switch for demo raw_customer
+  enable_enterprise: false  # set true when building Option B models against RAW_DB -> MODELS_DB
+  # central run audit table (created on first use or via V01990): ADMIN_DB.OBSERVABILITY.SCD2_RUN_LOG
+  scd2_audit_database: ADMIN_DB
+  scd2_audit_schema: OBSERVABILITY
+  scd2_audit_table: SCD2_RUN_LOG
+
+on-run-end:
+  - "{{ scd2_audit_failures(results) }}"   # record errored scd2 models
+  - "{{ scd2_cleanup_stages(results) }}"   # drop scratch tables left by failed runs
+
+models:
+  scd2_demo:
+    raw:
+      +materialized: view
+    stg:
+      +materialized: view
+    ods:
+      +materialized: scd2
+      +meta: {protect_history: true}   # refuse --full-refresh that would destroy history
+    enterprise:
+      +enabled: "{{ var('enable_enterprise', false) }}"
+      +meta: {protect_history: true}

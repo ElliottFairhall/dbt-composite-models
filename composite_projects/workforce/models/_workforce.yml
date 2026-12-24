@@ -1,0 +1,1207 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_shift_labor
+    description: "Labour fact capturing scheduled vs worked hours, overtime, and wage costs per shift. dbt composite model: Fact; key shift_labor_key is a hash of the grain (shift_id, employee_id); feed INTEGRATED_DB.WORKFORCE.stg_fact_shift_labor."
+    config:
+      meta:
+        dq:
+          key: shift_labor_key
+          required: [shift_labor_key, shift_id, employee_id]
+          non_negative: [overtime_hours]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_shift_labor]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: shift_labor_key
+        description: "Surrogate key for shift labour record Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to DIM_EMPLOYEE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: shift_id
+        description: "Business shift identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: employee_id
+        description: "Business identifier; part of the key of the shift labour."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: date_key
+        description: "FK to DIM_DATE for shift date"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key_start
+        description: "FK to DIM_TIME for shift start"
+      - name: time_key_end
+        description: "FK to DIM_TIME for shift end"
+      - name: role_assigned
+        description: "Role performed during shift"
+      - name: hours_scheduled
+        description: "Scheduled hours"
+      - name: hours_worked
+        description: "Actual hours worked"
+      - name: overtime_hours
+        description: "Overtime hours worked"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: wage_cost
+        description: "Wage cost for the shift"
+      - name: tip_share_amount
+        description: "Tips distributed for the shift"
+      - name: labor_category
+        description: "Category (FOH, BOH, Management)"
+      - name: shift_status
+        description: "Status (Scheduled, Completed, Missed, Reassigned)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Labour management system source"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_shift
+    description: "History of the shift: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_shift."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_shift')}}}]
+  - name: dim_shift
+    description: "Workforce shift dimension from 7Shifts. Defines shift characteristics, roles, and stations for scheduling analysis. dbt composite model: Type 2 dimension; key shift_key is a hash of the business key (shift_id); feed INTEGRATED_DB.WORKFORCE.stg_dim_shift."
+    config:
+      meta:
+        dq:
+          key: shift_key
+          required: [shift_key, shift_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: shift_key}
+    columns:
+      - name: shift_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: shift_durable_key
+        description: "The same for every version of one shift."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: shift_id
+        description: "7Shifts Shift ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "shift_key <> '-1'"}
+      - name: shift_type
+        description: "Opening, Closing, Mid-Day, Split"
+      - name: start_time
+        description: "Scheduled start time"
+      - name: end_time
+        description: "Scheduled end time"
+      - name: duration_hours
+        description: "Scheduled duration in hours"
+      - name: break_duration_minutes
+        description: "Scheduled break duration"
+      - name: role_name
+        description: "Scheduled role (Server, Cook, Bartender)"
+      - name: station_name
+        description: "Assigned station (Patio, Grill, Bar)"
+      - name: department_name
+        description: "Department (FOH, BOH)"
+      - name: is_open_shift
+        description: "True if shift was an open shift picked up"
+      - name: is_sick_cover
+        description: "True if covering for sick employee"
+      - name: published_date
+        description: "Date shift was published"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (7Shifts)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_course
+    description: "History of the course: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_course."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_course')}}}]
+  - name: dim_course
+    description: "Learning and Development course dimension from LMS. Tracks training catalog, categories, and skills. dbt composite model: Type 2 dimension; key course_key is a hash of the business key (course_id); feed INTEGRATED_DB.WORKFORCE.stg_dim_course."
+    config:
+      meta:
+        dq:
+          key: course_key
+          required: [course_key, course_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: course_key}
+    columns:
+      - name: course_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: course_durable_key
+        description: "The same for every version of one course."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: course_id
+        description: "LMS Course ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "course_key <> '-1'"}
+      - name: course_name
+        description: "Course title"
+      - name: course_description
+        description: "Course description"
+      - name: course_category
+        description: "Category (Compliance, Skills, Onboarding, Product)"
+      - name: course_type
+        description: "Type (E-learning, Classroom, Webinar, Video)"
+      - name: provider
+        description: "Content provider (Internal, LinkedIn Learning, Udemy)"
+      - name: duration_minutes
+        description: "Estimated duration"
+      - name: difficulty_level
+        description: "Beginner, Intermediate, Advanced"
+      - name: language
+        description: "Course language"
+      - name: is_mandatory
+        description: "True if mandatory training"
+      - name: is_active
+        description: "True if course is currently active"
+      - name: primary_skill
+        description: "Primary skill taught"
+      - name: skill_tags
+        description: "JSON array of skill tags"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (360Learning, Absorb LMS)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_goal
+    description: "History of the goal: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_goal."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_goal')}}}]
+  - name: dim_goal
+    description: "Performance goal dimension from 15Five. Tracks OKRs, KPIs, and personal development goals. dbt composite model: Type 2 dimension; key goal_key is a hash of the business key (goal_id); feed INTEGRATED_DB.WORKFORCE.stg_dim_goal."
+    config:
+      meta:
+        dq:
+          key: goal_key
+          required: [goal_key, goal_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: goal_key}
+    columns:
+      - name: goal_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: goal_durable_key
+        description: "The same for every version of one goal."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: goal_id
+        description: "15Five Goal/Objective ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "goal_key <> '-1'"}
+      - name: goal_name
+        description: "Goal title/description"
+      - name: goal_type
+        description: "Type (OKR, KPI, Project, Personal Development)"
+      - name: goal_category
+        description: "Category (Revenue, Product, Customer, Team)"
+      - name: visibility
+        description: "Public, Private, Team"
+      - name: start_date
+        description: "Goal start date"
+      - name: due_date
+        description: "Goal due date"
+      - name: period_name
+        description: "Time period (Q1 2024, H1 2024)"
+      - name: parent_goal_id
+        description: "ID of parent goal for alignment"
+      - name: alignment_level
+        description: "Company, Department, Individual"
+      - name: is_active
+        description: "True if goal is active"
+      - name: is_archived
+        description: "True if goal is archived"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (15Five)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_survey
+    description: "Survey dimension for employee sentiment analysis. Tracks pulse surveys, engagement questions, and eNPS configurations. dbt composite model: Type 1 dimension; key survey_key is a hash of the business key (survey_id); feed INTEGRATED_DB.WORKFORCE.stg_dim_survey."
+    config:
+      meta:
+        dq:
+          key: survey_key
+          required: [survey_key, survey_id]
+          dup_feed: [workforce, stg_dim_survey]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: survey_key}
+    columns:
+      - name: survey_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: survey_id
+        description: "Survey/Question ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "survey_key <> '-1'"}
+      - name: survey_name
+        description: "Name of the survey (e.g., Q1 Pulse)"
+      - name: question_text
+        description: "Full text of the question"
+      - name: question_category
+        description: "Category (Engagement, Culture, Management, Wellness)"
+      - name: response_type
+        description: "Type (Likert Scale, Yes/No, Open Text, eNPS)"
+      - name: scale_min
+        description: "Minimum scale value (e.g., 1)"
+      - name: scale_max
+        description: "Maximum scale value (e.g., 5 or 10)"
+      - name: is_anonymous
+        description: "True if responses are anonymous"
+      - name: frequency
+        description: "Frequency (Weekly, Monthly, Quarterly)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (15Five)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_time_punch
+    description: "Time and attendance fact table. Tracks clock-in/out events, hours worked, overtime, and schedule adherence. dbt composite model: Fact; key time_punch_key is a hash of the grain (employee_id, clock_in_timestamp); feed INTEGRATED_DB.WORKFORCE.stg_fact_time_punch."
+    config:
+      meta:
+        dq:
+          key: time_punch_key
+          required: [time_punch_key, employee_id, clock_in_timestamp]
+          non_negative: [regular_hours, overtime_hours, break_hours, late_minutes, left_early_minutes]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_time_punch]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: time_punch_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: shift_key
+        description: "FK to WORKFORCE.DIM_SHIFT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_shift'), field: shift_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business identifier; part of the key of the time punch."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: clock_in_timestamp
+        description: "Actual clock in time"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: shift_id
+        description: "Business identifier of the shift; used to find `shift_key`."
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Clock In Date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME (Clock In Time)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: clock_out_timestamp
+        description: "Actual clock out time"
+      - name: hours_worked
+        description: "Total hours worked"
+      - name: regular_hours
+        description: "Regular hours"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: overtime_hours
+        description: "Overtime hours"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: break_hours
+        description: "Unpaid break duration"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: late_minutes
+        description: "Minutes late for shift"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: left_early_minutes
+        description: "Minutes left early"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: missed_break
+        description: "True if required break was missed"
+      - name: hourly_rate
+        description: "Hourly rate at time of punch"
+      - name: estimated_cost
+        description: "Estimated labour cost (Hours * Rate)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (7Shifts, ADP)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_payroll_summary
+    description: "Payroll summary fact table. Tracks gross-to-net pay, taxes, and deductions per employee per pay period. dbt composite model: Fact; key payroll_summary_key is a hash of the grain (employee_id, pay_period_start_date); feed INTEGRATED_DB.WORKFORCE.stg_fact_payroll_summary."
+    config:
+      meta:
+        dq:
+          key: payroll_summary_key
+          required: [payroll_summary_key, employee_id, pay_period_start_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_payroll_summary]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: payroll_summary_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business identifier; part of the key of the payroll summary."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: pay_period_start_date
+        description: "Start of pay period"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: pay_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Pay Date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: pay_period_end_date
+        description: "End of pay period"
+      - name: check_number
+        description: "Pay check/advice number"
+      - name: gross_pay
+        description: "Total gross pay"
+      - name: regular_pay
+        description: "Regular earnings"
+      - name: overtime_pay
+        description: "Overtime earnings"
+      - name: bonus_pay
+        description: "Bonus/Commission earnings"
+      - name: pto_pay
+        description: "Paid Time Off earnings"
+      - name: total_taxes
+        description: "Total taxes withheld"
+      - name: federal_tax
+        description: "Federal income tax"
+      - name: state_tax
+        description: "State income tax"
+      - name: social_security_tax
+        description: "Social Security tax"
+      - name: medicare_tax
+        description: "Medicare tax"
+      - name: benefits_deduction
+        description: "Health/Dental/Vision deductions"
+      - name: retirement_deduction
+        description: "401k/Retirement contribution"
+      - name: net_pay
+        description: "Net pay distributed"
+      - name: reimbursements
+        description: "Expense reimbursements (non-taxable)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (ADP)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_performance_review
+    description: "Performance review fact table. Tracks ratings, goal completion, and review status from 15Five. dbt composite model: Fact; key performance_review_key is a hash of the grain (employee_id, reviewer_employee_id, review_date_key, review_type); feed INTEGRATED_DB.WORKFORCE.stg_fact_performance_review."
+    config:
+      meta:
+        dq:
+          key: performance_review_key
+          required: [performance_review_key, employee_id, reviewer_employee_id, review_date_key, review_type]
+          non_negative: [goals_assigned_count, goals_completed_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_performance_review]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: performance_review_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (Reviewee) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: reviewer_employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (Reviewer) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business identifier; part of the key of the performance review."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: review_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Review Date)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: reviewer_employee_id
+        description: "Business identifier; part of the key of the performance review."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: review_cycle_name
+        description: "Name of review cycle (e.g., Q1 2024)"
+      - name: review_type
+        description: "Type (Self, Manager, Peer, 360)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: status
+        description: "Status (Draft, Submitted, Shared, Signed)"
+      - name: overall_rating
+        description: "Overall performance rating"
+      - name: potential_rating
+        description: "Potential rating (9-box)"
+      - name: values_rating
+        description: "Core values alignment rating"
+      - name: competency_rating
+        description: "Skills/Competency rating"
+      - name: goals_assigned_count
+        description: "Number of goals assigned"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: goals_completed_count
+        description: "Number of goals completed"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: goal_completion_pct
+        description: "Percentage of goals completed"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (15Five)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_training_progress
+    description: "Training progress fact table. Tracks course enrolments, progress, completion, and scores. dbt composite model: Fact; key training_progress_key is a hash of the grain (employee_id, course_id); feed INTEGRATED_DB.WORKFORCE.stg_fact_training_progress."
+    config:
+      meta:
+        dq:
+          key: training_progress_key
+          required: [training_progress_key, employee_id, course_id]
+          non_negative: [time_spent_minutes]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_training_progress]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: training_progress_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: course_key
+        description: "FK to WORKFORCE.DIM_COURSE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_course'), field: course_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business identifier; part of the key of the training progress."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: course_id
+        description: "Business identifier; part of the key of the training progress."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: enrolled_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Enrolment)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: completed_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Completion)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: status
+        description: "Status (Not Started, In Progress, Completed, Expired)"
+      - name: progress_pct
+        description: "Completion percentage (0-100)"
+      - name: time_spent_minutes
+        description: "Total time spent on course"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: score
+        description: "Assessment score"
+      - name: passed
+        description: "True if passed"
+      - name: certificate_earned
+        description: "True if certificate issued"
+      - name: certificate_url
+        description: "Link to certificate"
+      - name: expires_date
+        description: "Date certification expires"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (360Learning, Absorb LMS)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_employee_sentiment
+    description: "Employee sentiment fact table. Tracks survey responses and NLP sentiment analysis from 15Five Pulse surveys. dbt composite model: Fact; key sentiment_key is a hash of the grain (employee_id, survey_id, date_key); feed INTEGRATED_DB.WORKFORCE.stg_fact_employee_sentiment."
+    config:
+      meta:
+        dq:
+          key: sentiment_key
+          required: [sentiment_key, employee_id, survey_id, date_key]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_employee_sentiment]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: sentiment_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: survey_key
+        description: "FK to WORKFORCE.DIM_SURVEY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_survey'), field: survey_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business identifier; part of the key of the employee sentiment."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: survey_id
+        description: "Business identifier; part of the key of the employee sentiment."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Response Date)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: response_value_numeric
+        description: "Numeric response value (e.g., 1-5)"
+      - name: response_text
+        description: "Open text response"
+      - name: sentiment_score
+        description: "NLP Sentiment Score (-1.0 to 1.0)"
+      - name: sentiment_label
+        description: "Positive, Negative, Neutral"
+      - name: topics_detected
+        description: "JSON array of topics detected in text"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (15Five)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_headcount_monthly
+    description: "Headcount by month and department from the first hire to the current month: opening and closing headcount, starters, leavers, transfers, the month's attrition rate (leavers over average headcount) and average tenure in months. dbt composite model: table built by its own SQL; key headcount_key is a hash of the grain (month_start_date, department); reads dim_employee, dim_date. Each month counts people in the department they were in then."
+    config:
+      meta:
+        dq:
+          key: headcount_key
+          required: [headcount_key, month_start_date, department]
+          non_negative: [opening_headcount, starters, leavers, transfers_in, transfers_out, closing_headcount]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: headcount_key
+        description: "Key of the row: one per month and department."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: department
+        description: "Department the employees were in during that month; Unknown when empty."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: opening_headcount
+        description: "Employees hired before the month who had not left when it began."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: starters
+        description: "Employees hired in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: leavers
+        description: "Employees whose termination date falls in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: transfers_in
+        description: "Employees who moved into the department in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: transfers_out
+        description: "Employees who moved out of the department in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: closing_headcount
+        description: "Employees hired by the end of the month and still employed after it."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+  - name: fact_leave_request
+    description: "One row per request for leave or recorded absence."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: leave_request_key
+          required: [leave_request_key, leave_request_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_leave_request]
+    columns:
+      - name: leave_request_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (who is away); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: approved_by_employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (approver); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: end_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: requested_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: leave_category
+        description: "Annual, sickness, parental, unpaid or other."
+      - name: absence_reason
+        description: "Free-text reason. May hold health data, so it is masked for ordinary roles."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: leave_request_id
+        description: "Business identifier; part of the key of the leave request."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: approved_by_employee_id
+        description: "Business identifier of the employee; used to find `approved_by_employee_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_employee_change
+    description: "One row per joiner, leaver, promotion or transfer, with what changed."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: employee_change_key
+          required: [employee_change_key, employee_change_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_employee_change]
+    columns:
+      - name: employee_change_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (who changed); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: previous_manager_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (manager before); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: new_manager_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (manager after); -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: effective_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: change_type
+        description: "Joiner, leaver, promotion or transfer."
+      - name: previous_salary
+        description: "Pay before the change. Masked for ordinary roles."
+      - name: new_salary
+        description: "Pay after the change. Masked for ordinary roles."
+      - name: change_notes
+        description: "Free-text notes. Masked for ordinary roles."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: employee_change_id
+        description: "Business identifier; part of the key of the employee change."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: previous_manager_id
+        description: "Business identifier of the employee; used to find `previous_manager_key`."
+      - name: new_manager_id
+        description: "Business identifier of the employee; used to find `new_manager_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_headcount_plan
+    description: "One row per plan, month and unit: the people and cost budgeted."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: headcount_plan_key
+          required: [headcount_plan_key, headcount_plan_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_headcount_plan]
+    columns:
+      - name: headcount_plan_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: org_unit_key
+        description: "FK to DIM_ORG_UNIT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_org_unit')", field: org_unit_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: headcount_plan_id
+        description: "Business identifier; part of the key of the headcount plan."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: org_unit_id
+        description: "Business identifier of the org unit; used to find `org_unit_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_safety_incident
+    description: "One row per health and safety incident or near miss."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: safety_incident_key
+          required: [safety_incident_key, safety_incident_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_safety_incident]
+    columns:
+      - name: safety_incident_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_key
+        description: "FK to DIM_LOCATION; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: employee_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: incident_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: safety_incident_id
+        description: "Business identifier; part of the key of the safety incident."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_benefit_enrolment
+    description: "One row per employee and benefit they joined."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: benefit_enrolment_key
+          required: [benefit_enrolment_key, enrolment_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_benefit_enrolment]
+    columns:
+      - name: benefit_enrolment_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to DIM_EMPLOYEE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: enrolled_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: ended_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: enrolment_id
+        description: "Business identifier; part of the key of the benefit enrolment."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

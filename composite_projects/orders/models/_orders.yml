@@ -1,0 +1,859 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_order
+    description: "Transaction fact at line-item grain for pricing, costs, loyalty, and fulfilment. dbt composite model: Fact; key order_line_key is a hash of the grain (order_id, order_line_number); feed INTEGRATED_DB.ORDERS.stg_fact_order."
+    config:
+      meta:
+        dq:
+          key: order_line_key
+          required: [order_line_key, order_id, order_line_number]
+          non_negative: [quantity, order_to_fulfillment_seconds]
+          not_future: [order_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [orders, stg_fact_order]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_order_line_total_amount
+          arguments:
+            column_name: line_total_amount
+            feed_project: orders
+            feed_table: stg_fact_order
+            grain: ['order_id', 'order_line_number']
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: order_line_key
+        description: "Surrogate primary key for order line Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: membership_key
+        description: "FK to CUSTOMERS.DIM_MEMBERSHIP (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_customers', 'dim_membership')", field: membership_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: order_id
+        description: "Order header identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: order_line_number
+        description: "Line number within the order"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: membership_id
+        description: "Business identifier of the membership; used to find `membership_key`."
+      - name: order_date
+        description: "Order placed date"
+      - name: order_timestamp
+        description: "Order placed timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: order_type
+        description: "Order type (Dine-in, Takeout, Delivery, Drive-through, Catering)"
+      - name: order_channel
+        description: "Ordering channel (In-store, Mobile App, Website, Phone, Kiosk, Third-party)"
+      - name: order_status
+        description: "Order status (Pending, Preparing, Ready, Completed, Cancelled)"
+      - name: quantity
+        description: "Quantity ordered (may be fractional by weight)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_price
+        description: "Price per unit"
+      - name: line_discount_amount
+        description: "Discount applied to line item"
+      - name: line_tax_amount
+        description: "Tax applied to line item"
+      - name: line_total_amount
+        description: "Computed line total: qty*price - discount + tax"
+      - name: unit_cost
+        description: "COGS per unit"
+      - name: line_cost_amount
+        description: "COGS for the line"
+      - name: line_profit_amount
+        description: "Gross profit for the line (line total - cost)"
+      - name: line_profit_margin_pct
+        description: "Profit margin percentage for the line"
+      - name: has_modifications
+        description: "True if item was customised"
+      - name: modification_details
+        description: "JSON of modifications applied to item"
+      - name: special_instructions
+        description: "Free-text special instructions"
+      - name: order_subtotal
+        description: "Order subtotal (denormalised, same on each line)"
+      - name: order_tax_amount
+        description: "Order-level tax (denormalised)"
+      - name: order_tip_amount
+        description: "Order-level tip (denormalised)"
+      - name: order_delivery_fee
+        description: "Order delivery fee (denormalised)"
+      - name: order_service_fee
+        description: "Order service fee (denormalised)"
+      - name: order_total_amount
+        description: "Order grand total (denormalised)"
+      - name: payment_method
+        description: "Payment method (Cash, Credit, Debit, Mobile, Gift Card, Points)"
+      - name: payment_status
+        description: "Payment status (Paid, Pending, Failed, Refunded, Partial)"
+      - name: loyalty_points_earned
+        description: "Loyalty points earned on this line"
+      - name: loyalty_points_redeemed
+        description: "Loyalty points redeemed on this line"
+      - name: promotion_code
+        description: "Promotion code used (if any)"
+      - name: discount_type
+        description: "Discount type (Percentage, Amount, etc.)"
+      - name: ready_timestamp
+        description: "Timestamp when order was ready"
+      - name: pickup_timestamp
+        description: "Timestamp when order was picked up/delivered"
+      - name: is_returned
+        description: "True if the item was returned"
+      - name: return_reason
+        description: "Reason for return"
+      - name: refund_amount
+        description: "Refund amount for the line"
+      - name: gross_revenue
+        description: "Revenue before discounts"
+      - name: net_revenue
+        description: "Revenue after discounts"
+      - name: contribution_margin
+        description: "Line total amount minus line cost amount"
+      - name: contribution_margin_pct
+        description: "Contribution margin percentage"
+      - name: order_to_fulfillment_seconds
+        description: "Time in seconds from order placement to ready/pickup"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: customer_segment_at_order
+        description: "Customer segment at the time of order (e.g., New, Returning, VIP)"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source POS system name"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: currency_code
+        description: "ISO 4217 code of the currency the line amounts are in."
+      - name: legal_entity_id
+        description: "Legal entity that made the sale: the company whose books record it."
+      - name: campaign_key
+        description: "Key of the campaign this row refers to; -1 when the record has not arrived."
+      - name: fulfillment_location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+      - name: order_number
+        description: "Order number the customer sees, when it differs from order_id."
+      - name: product_sku
+        description: "Stock keeping unit of the product as sold."
+      - name: product_variant_name
+        description: "Variant sold, for example size or colour, when the product has variants."
+      - name: quantity_fulfilled
+        description: "Units shipped or handed over so far."
+      - name: quantity_canceled
+        description: "Units cancelled before fulfilment."
+      - name: restocked_quantity
+        description: "Units returned to stock after a cancellation or return."
+      - name: order_discount_amount
+        description: "Discount applied to the whole order, as opposed to this line."
+      - name: is_gift_card
+        description: "True when the line sells a gift card or voucher."
+      - name: requires_shipping
+        description: "True when the line is delivered by a carrier."
+      - name: fulfillment_status
+        description: "Unfulfilled, Partially Fulfilled, Fulfilled or Restocked."
+      - name: fulfilled_timestamp
+        description: "When the line was fulfilled (shipped, collected or served)."
+      - name: fulfillment_location_id
+        description: "Site the line was fulfilled from, when it differs from the selling location."
+      - name: carrier_name
+        description: "Carrier that delivered the line."
+      - name: tracking_number
+        description: "Carrier tracking number."
+      - name: is_cancelled
+        description: "True when the order was cancelled."
+      - name: cancelled_timestamp
+        description: "When the order was cancelled."
+      - name: cancel_reason
+        description: "Why the order was cancelled."
+      - name: refund_date
+        description: "Date a refund on the line was issued."
+      - name: is_first_order
+        description: "True when this is the customer's first order."
+      - name: is_guest_checkout
+        description: "True when the customer ordered without an account."
+      - name: order_source_name
+        description: "App, marketplace or system the order was placed through."
+      - name: referring_site
+        description: "Site that referred the customer, for digital orders."
+      - name: landing_page_url
+        description: "First page of the visit that led to the order, for digital orders."
+      - name: utm_source
+        description: "Campaign source tag of the visit."
+      - name: utm_medium
+        description: "Campaign medium tag of the visit."
+      - name: utm_campaign
+        description: "Campaign name tag of the visit."
+      - name: campaign_id
+        description: "Marketing campaign credited with the order (matches campaign_id in the campaign feed)."
+      - name: tags
+        description: "Labels the source system put on the order."
+      - name: risk_level
+        description: "Fraud risk the source system gave the order: Low, Medium or High."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_order_return
+    description: "Order return fact capturing reasons, refund amounts, and operational follow-up. dbt composite model: Fact; key order_return_key is a hash of the grain (order_id, order_line_number, return_reason_code); feed INTEGRATED_DB.ORDERS.stg_fact_order_return."
+    config:
+      meta:
+        dq:
+          key: order_return_key
+          required: [order_return_key, order_id, order_line_number, return_reason_code]
+          freshness: {column: load_timestamp}
+          dup_feed: [orders, stg_fact_order_return]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: order_return_key
+        description: "Surrogate key for order return event Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: order_line_key
+        description: "FK to ORDERS.FACT_ORDER when line-level return Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_order'), field: order_line_key}
+              config: {where: "order_line_key <> '-1'"}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: order_id
+        description: "Order identifier associated with the return"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: order_line_number
+        description: "Business identifier; part of the key of the order return."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: date_key
+        description: "Return date surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "Return time surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: return_reason_code
+        description: "Reason code (Quality, Service, Wrong Item, Late)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: return_reason_description
+        description: "Extended reason description"
+      - name: return_type
+        description: "Type (Refund, Replacement, Credit)"
+      - name: return_amount
+        description: "Amount refunded or credited"
+      - name: restock_fee_amount
+        description: "Restocking fee amount"
+      - name: is_loss_prevention
+        description: "True if the return triggered loss prevention follow-up"
+      - name: return_status
+        description: "Status (Pending, Approved, Rejected, Completed)"
+      - name: source_system
+        description: "Source system capturing the return"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_abandoned_cart
+    description: "Abandoned cart fact at line item grain. Tracks cart abandonment for recovery campaigns and conversion optimisation. Links to PRODUCTS.DIM_PRODUCT and REFERENCE_DATA.DIM_CUSTOMER. Tracks recovery efforts (email, SMS) and outcomes. Enables cart abandonment rate analysis, recovery ROI, and checkout funnel optimisation. dbt composite model: Fact; key abandoned_cart_key is a hash of the grain (cart_id, cart_line_number); feed INTEGRATED_DB.ORDERS.stg_fact_abandoned_cart."
+    config:
+      meta:
+        dq:
+          key: abandoned_cart_key
+          required: [abandoned_cart_key, cart_id, cart_line_number]
+          non_negative: [quantity, cart_age_hours, previous_cart_abandonment_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [orders, stg_fact_abandoned_cart]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: abandoned_cart_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (nullable - may be anonymous) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN (if attributed) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: abandoned_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: cart_id
+        description: "Abandoned checkout ID in the source system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: cart_line_number
+        description: "Line item number within cart"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: abandoned_timestamp
+        description: "Cart abandonment timestamp (last update)"
+      - name: created_timestamp
+        description: "Cart creation timestamp"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: product_name
+        description: "Product name"
+      - name: product_sku
+        description: "Product SKU"
+      - name: variant_title
+        description: "Variant description"
+      - name: quantity
+        description: "Quantity in cart"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_price
+        description: "Unit price"
+      - name: line_total
+        description: "Line total (quantity * price)"
+      - name: cart_subtotal
+        description: "Cart subtotal (all lines)"
+      - name: cart_tax
+        description: "Estimated tax"
+      - name: cart_shipping
+        description: "Estimated shipping"
+      - name: cart_discount
+        description: "Applied discounts"
+      - name: cart_total
+        description: "Cart grand total"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: customer_email
+        description: "Customer email (for recovery)"
+      - name: customer_phone
+        description: "Customer phone"
+      - name: is_anonymous
+        description: "True if customer not logged in"
+      - name: cart_age_hours
+        description: "Hours since cart creation"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: last_update_hours_ago
+        description: "Hours since last cart update"
+      - name: recovery_email_sent
+        description: "True if recovery email was sent"
+      - name: recovery_email_sent_date
+        description: "Date recovery email sent"
+      - name: recovery_email_opened
+        description: "True if recovery email opened"
+      - name: recovery_email_clicked
+        description: "True if recovery email clicked"
+      - name: sms_recovery_sent
+        description: "True if SMS recovery sent"
+      - name: is_recovered
+        description: "True if cart was recovered (customer completed purchase)"
+      - name: recovered_date
+        description: "Date of cart recovery"
+      - name: recovered_order_id
+        description: "Order ID if recovered (links to FACT_ORDER)"
+      - name: days_to_recovery
+        description: "Days from abandonment to recovery"
+      - name: abandonment_stage
+        description: "Stage abandoned (Cart, Shipping Info, Payment Info)"
+      - name: checkout_step_reached
+        description: "Furthest checkout step reached (1-5)"
+      - name: discount_code_attempted
+        description: "Discount code attempted (if any)"
+      - name: discount_code_valid
+        description: "True if discount code was valid"
+      - name: device_type
+        description: "Device type (Mobile, Desktop, Tablet)"
+      - name: browser
+        description: "Browser used"
+      - name: landing_page_url
+        description: "Landing page URL"
+      - name: utm_source
+        description: "UTM source"
+      - name: utm_medium
+        description: "UTM medium"
+      - name: utm_campaign
+        description: "UTM campaign"
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: referring_site
+        description: "Referring site URL"
+      - name: is_first_time_visitor
+        description: "True if first-time visitor"
+      - name: previous_cart_abandonment_count
+        description: "Number of previous abandoned carts by this customer"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: shipping_country
+        description: "Shipping country"
+      - name: shipping_city
+        description: "Shipping city"
+      - name: shipping_method
+        description: "Selected shipping method"
+      - name: lost_revenue_opportunity
+        description: "Potential revenue if recovered (cart total)"
+      - name: recovered_revenue
+        description: "Actual revenue if recovered"
+      - name: is_high_value
+        description: "True if cart value above threshold (e.g., $100+)"
+      - name: is_repeat_abandoner
+        description: "True if customer has 3+ abandoned carts"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source e-commerce platform"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: bridge_order_promotion
+    description: "Bridge table linking fact order lines to promotions and discounts applied. dbt composite model: Fact; key order_promotion_key is a hash of the grain (order_id, order_line_number, promotion_id); feed INTEGRATED_DB.ORDERS.stg_bridge_order_promotion."
+    config:
+      meta:
+        dq:
+          key: order_promotion_key
+          required: [order_promotion_key, order_id, order_line_number, promotion_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [orders, stg_bridge_order_promotion]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: order_promotion_key
+        description: "Surrogate key for unique order/promotion application Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: order_line_key
+        description: "FK to ORDERS.FACT_ORDER.ORDER_LINE_KEY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_order'), field: order_line_key}
+              config: {where: "order_line_key <> '-1'"}
+      - name: promotion_key
+        description: "FK to MARKETING.DIM_PROMOTION.PROMOTION_KEY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_promotion')", field: promotion_key}
+              config: {where: "promotion_key <> '-1'"}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: order_id
+        description: "Business identifier; part of the key of the order promotion."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: order_line_number
+        description: "Business identifier; part of the key of the order promotion."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: promotion_id
+        description: "Promotion business identifier at time of load"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: discount_amount
+        description: "Discount amount applied to this order line from promotion"
+      - name: discount_percent
+        description: "Percentage discount applied"
+      - name: loyalty_points_applied
+        description: "Loyalty points redeemed for this promotion (if any)"
+      - name: applied_timestamp
+        description: "Timestamp when promotion was applied"
+      - name: source_system
+        description: "Origin POS or ecommerce system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record last update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_shipment
+    description: "Shipment lines: what left for each order line, when, with which carrier, when it arrived against the promised date, in what quantity and condition, and what the carriage cost. Feeds on-time-in-full and order-to-cash cycle reports. dbt composite model: Fact; key shipment_key is a hash of the grain (shipment_id, shipment_line_number); feed INTEGRATED_DB.ORDERS.stg_fact_shipment."
+    config:
+      meta:
+        dq:
+          key: shipment_key
+          required: [shipment_key, shipment_id, shipment_line_number]
+          non_negative: [quantity_shipped, quantity_delivered, quantity_damaged, freight_cost]
+          not_future: [ship_timestamp]
+          ordered:
+          - [ship_timestamp, delivered_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [orders, stg_fact_shipment]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "ship_timestamp <= delivered_timestamp"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: shipment_key
+        description: "Key of the shipment: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: order_line_key
+        description: "Key of the order this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_order'), field: order_line_key}
+      - name: customer_key
+        description: "Key of the customer this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: shipment_id
+        description: "Business identifier of the shipment or delivery."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: shipment_line_number
+        description: "Line of the shipment."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: quantity_shipped
+        description: "Quantity on this shipment line."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: quantity_delivered
+        description: "Quantity the customer received in good condition."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: quantity_damaged
+        description: "Quantity delivered damaged."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: freight_cost
+        description: "Cost of carriage charged to the business for this line."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: ship_timestamp
+        description: "When the goods left."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: ship_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: promised_delivery_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: delivered_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: order_id
+        description: "Order the line ships (matches order_id in the order feed)."
+      - name: order_line_number
+        description: "Order line the shipment line ships."
+      - name: customer_id
+        description: "Customer shipped to."
+      - name: product_id
+        description: "Item shipped."
+      - name: location_id
+        description: "Site or warehouse shipped from."
+      - name: legal_entity_id
+        description: "Entity that shipped."
+      - name: carrier_name
+        description: "Carrier or courier."
+      - name: service_level
+        description: "Carrier service: standard, express, next day, freight."
+      - name: tracking_number
+        description: "Carrier tracking number."
+      - name: ship_to_country_code
+        description: "Country delivered to."
+      - name: ship_to_postal_code
+        description: "Postal code delivered to."
+      - name: requested_delivery_date
+        description: "Date the customer asked for."
+      - name: promised_delivery_date
+        description: "Date the business committed to; on time is judged against it."
+      - name: delivered_timestamp
+        description: "When the goods were delivered; empty until then."
+      - name: quantity_ordered
+        description: "Quantity on the order line."
+      - name: freight_charged
+        description: "Carriage charged to the customer for this line."
+      - name: currency_code
+        description: "Currency of the freight amounts."
+      - name: weight_kg
+        description: "Shipped weight."
+      - name: package_count
+        description: "Number of packages."
+      - name: shipment_status
+        description: "Picked, Packed, Shipped, In Transit, Delivered, Returned or Lost."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_order_to_cash_cycle
+    description: "Order-to-cash cycle by order: order, first shipment, last delivery, first invoice and receipt dates, the days between them and whether the invoiced amount is collected. Needs the finance domain. dbt composite model: table built by its own SQL; key order_to_cash_key is a hash of the grain (order_id); reads fact_order, fact_shipment, fact_ar_invoice, fact_ar_receipt."
+    config:
+      meta:
+        dq:
+          key: order_to_cash_key
+          required: [order_to_cash_key, order_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: order_to_cash_key
+        description: "Key of the row: one per order."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "Customer who placed the order."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: location_key
+        description: "Location the order belongs to."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: order_id
+        description: "Business identifier of the order."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+
+  - name: fact_customer_lifecycle_monthly
+    description: "Customer lifecycle by month from orders: active, new, retained, reactivated and churned customers. A customer is the order's customer_id. dbt composite model: table built by its own SQL; key customer_lifecycle_key is a hash of the grain (month_start_date); reads fact_order."
+    config:
+      meta:
+        dq:
+          key: customer_lifecycle_key
+          required: [customer_lifecycle_key, month_start_date]
+          non_negative: [active_customers, new_customers, retained_customers, reactivated_customers, churned_customers]
+          ordered:
+          - [new_customers, active_customers]
+          - [retained_customers, active_customers]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "new_customers <= active_customers"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "retained_customers <= active_customers"}
+          config: {severity: warn}
+    columns:
+      - name: customer_lifecycle_key
+        description: "Key of the row: one per month."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: active_customers
+        description: "Customers who ordered in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: new_customers
+        description: "Customers whose first month with an order is this one."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: retained_customers
+        description: "Customers who ordered in this month and the month before."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: reactivated_customers
+        description: "Customers who ordered in this month after a gap of at least one month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: churned_customers
+        description: "Customers who ordered in the month before but not in this one."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}

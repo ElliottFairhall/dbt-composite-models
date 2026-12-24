@@ -1,0 +1,30 @@
+# The places the composite models are deployed to, and the only place their names are written down.
+#
+# One entry per environment. Everything that differs between environments comes from here: the database the models
+# are built in, the prefix of every role (so two environments can share one Snowflake account), the warehouse, the
+# feeds read, and whether the task graph runs on a schedule.
+#
+#   one environment        keep one entry, whatever you call it
+#   dev and prod           two entries; share an account (prefix the dev roles) or use two accounts (same names)
+#   dev, test and prod     three entries in the same way
+#
+# Which one a command uses: --env <name>, else the COMPOSITE_ENVIRONMENT variable, else `default`.
+# The account and login are never here: they come from the connection or the SNOWFLAKE_* variables.
+default: prod
+
+environments:
+  prod:
+    database: DBT_COMPOSITE_DB
+    feed_database: DBT_FEEDS_DB     # INTEGRATED_DB reads the real feeds
+    role_prefix: ""
+    warehouse: COMPUTE_WH
+    schedule: USING CRON 0 5 * * * UTC
+
+  # A second environment in the same account. Its roles are prefixed so they do not meet prod's, and its task graph
+  # has no schedule: run it by hand (EXECUTE TASK), or give it one.
+  dev:
+    database: DBT_COMPOSITE_DEV_DB
+    feed_database: DBT_FEEDS_DB
+    role_prefix: DEV_
+    warehouse: COMPUTE_WH
+    schedule: null

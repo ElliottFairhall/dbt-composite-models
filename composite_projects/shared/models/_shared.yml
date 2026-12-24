@@ -1,0 +1,295 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_customer
+    description: "History of the customer: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_customer."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_customer')}}}]
+  - name: dim_customer
+    description: "Customer master (conformed) SCD2 with MD5 hashdiff to avoid unnecessary versioning. ENHANCED: Unified customer 360 view; other systems' IDs sit in DIM_SOURCE_ID for cross-system customer matching and MDM-style deduplication. Supports B2B/B2C classification and multi-source tracking. dbt composite model: Type 2 dimension; key customer_key is a hash of the business key (customer_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_customer."
+    config:
+      meta:
+        dq:
+          key: customer_key
+          required: [customer_key, customer_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: customer_key}
+    columns:
+      - name: customer_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: master_customer_key
+        description: "FK to master customer record if this is a duplicate Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_durable_key}
+              config: {where: "master_customer_key <> '-1'"}
+      - name: customer_durable_key
+        description: "The same for every version of one customer."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if the current version of the record"
+      - name: effective_from_date
+        description: "SCD2 start date (row validity from)"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff (hex) of Type-2 tracked attributes to detect changes"
+      - name: push_notification_opt_in
+        description: "Consent flag for push notifications (Type 1)"
+      - name: phone_opt_in
+        description: "Consent flag for phone marketing (Type 1)"
+      - name: sms_opt_in
+        description: "Consent flag for SMS marketing (Type 1)"
+      - name: email_opt_in
+        description: "Consent flag for email marketing (Type 1)"
+      - name: time_zone
+        description: "IANA time zone"
+      - name: preferred_contact_method
+        description: "Preferred communication channel"
+      - name: customer_since_date
+        description: "First engagement date (Type 0)"
+      - name: monetary_score
+        description: "RFM monetary score (1-10)"
+      - name: frequency_score
+        description: "RFM frequency score (1-10)"
+      - name: recency_days
+        description: "Days since last purchase"
+      - name: total_orders
+        description: "Total orders placed historically"
+      - name: rfm_segment
+        description: "RFM segment label"
+      - name: lifecycle_stage
+        description: "Journey stage (Prospect, New, Active, At-Risk, Churned) - Type 2"
+      - name: customer_status
+        description: "Customer status (Active, Inactive, Suspended, Closed) - Type 2"
+      - name: load_timestamp
+        description: "Source load timestamp of this version (set by dbt)"
+      - name: customer_id
+        description: "Stable business customer identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "customer_key <> '-1'"}
+      - name: first_name
+        description: "Customer first name"
+      - name: last_name
+        description: "Customer last name"
+      - name: middle_name
+        description: "Customer middle name/initial"
+      - name: full_name
+        description: "Computed full name"
+      - name: date_of_birth
+        description: "Birth date (Type 0 - never changes)"
+      - name: primary_email
+        description: "Primary email address (Type 2)"
+      - name: secondary_email
+        description: "Secondary email address (Type 2)"
+      - name: primary_phone
+        description: "Primary phone number (Type 2)"
+      - name: secondary_phone
+        description: "Secondary phone number (Type 2)"
+      - name: address_line_1
+        description: "Street address line 1 (Type 2)"
+      - name: address_line_2
+        description: "Street address line 2 (Type 2)"
+      - name: city
+        description: "City (Type 2)"
+      - name: state_province
+        description: "State or province (Type 2)"
+      - name: postal_code
+        description: "Postal/ZIP code (Type 2)"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code (Type 2)"
+      - name: customer_type
+        description: "Customer type (B2C, B2B, B2B2C)"
+      - name: gender
+        description: "Gender identity"
+      - name: preferred_language
+        description: "Preferred language (ISO 639-1)"
+      - name: gdpr_consent_date
+        description: "Timestamp of GDPR consent"
+      - name: last_order_date
+        description: "Most recent order date"
+      - name: total_lifetime_value
+        description: "Total revenue across all time for customer"
+      - name: average_order_value
+        description: "Mean order value (LTV/orders)"
+      - name: customer_tier
+        description: "Loyalty tier (Bronze, Silver, Gold, Platinum) - Type 2"
+      - name: customer_segment
+        description: "Marketing segment (Type 2)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Originating source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: nationality
+        description: "Nationality of the customer, where given."
+      - name: communication_preference
+        description: "Channel the customer prefers to be contacted on."
+      - name: is_email_opted_in
+        description: "True when the customer has agreed to receive email marketing."
+      - name: is_sms_opted_in
+        description: "True when the customer has agreed to receive text message marketing."
+      - name: is_push_opted_in
+        description: "True when the customer has agreed to receive push notifications."
+      - name: is_mail_opted_in
+        description: "True when the customer has agreed to receive postal marketing."
+      - name: gdpr_consent_version
+        description: "Version of the consent wording the customer agreed to."
+      - name: first_order_date
+        description: "Date of the customer's first order."
+      - name: total_order_count
+        description: "Number of orders the customer has placed."
+      - name: rfm_recency_score
+        description: "Recency score from the RFM segmentation: higher means a more recent order."
+      - name: rfm_frequency_score
+        description: "Frequency score from the RFM segmentation: higher means more frequent orders."
+      - name: rfm_monetary_score
+        description: "Monetary score from the RFM segmentation: higher means more spend."
+      - name: acquisition_source
+        description: "Where the customer first came from, for example a channel or referral."
+      - name: acquisition_campaign_id
+        description: "Business identifier of the campaign that acquired the customer."
+      - name: acquisition_date
+        description: "Date the customer was acquired."
+      - name: is_active
+        description: "True while the customer is treated as active."
+      - name: is_employee
+        description: "True when the customer is also an employee."
+      - name: is_test_account
+        description: "True for test accounts, which reports normally leave out."
+      - name: master_customer_id
+        description: "Business identifier of the customer this record was merged into; empty when it is not a duplicate."
+      - name: attributes
+        description: "Client-specific fields with no standard column, as a JSON object of name and value pairs. Read them with attributes:field_name; promote a field to its own column once reports use it."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: bridge_customer_identity
+    description: "The shared ID of every customer source record. Records linked directly or through others share it. dbt composite model: table; reads stg_identity_customer and bridge_customer_match."
+    config:
+      meta:
+        dq:
+          key: record_key
+          required: [record_key, unified_customer_id]
+    columns:
+      - name: record_key
+        description: "Key of the source record."
+        data_tests: [unique, not_null]
+      - name: unified_customer_id
+        description: "Shared ID of the person or business: the key of the earliest record of the group."
+        data_tests: [not_null]
+      - name: source_system
+        description: "The system the record came from."
+      - name: customer_id
+        description: "The customer's ID in that system."
+      - name: is_deleted
+        description: "True when the source has deleted the record."
+      - name: previous_unified_customer_id
+        description: "The shared ID this record had before two groups joined."
+  - name: bridge_customer_match
+    description: "Pairs of source records that look alike: the rule that says so and what follows. 'auto' links them, 'review' asks a person, 'split' keeps them apart. dbt composite model: table; reads stg_identity_customer."
+    config:
+      meta:
+        dq:
+          key: customer_match_key
+          required: [customer_match_key, left_record_key, right_record_key, match_rule]
+    columns:
+      - name: customer_match_key
+        description: "Key of the pair."
+        data_tests: [unique, not_null]
+      - name: left_record_key
+        description: "One record of the pair."
+        data_tests: [not_null]
+      - name: right_record_key
+        description: "The other record of the pair."
+        data_tests: [not_null]
+      - name: match_rule
+        description: "The first rule that applied, strongest first; manual_link or manual_split for a person's decision."
+        data_tests: [not_null]
+      - name: match_action
+        description: "auto, review or split."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['auto', 'review', 'split']}
+  - name: dim_unified_customer
+    description: "One row per person or business: the best value of each field from its source records. Marketing consent takes the most restrictive answer. dbt composite model: table; reads bridge_customer_identity and stg_identity_customer."
+    config:
+      meta:
+        dq:
+          key: unified_customer_id
+          required: [unified_customer_id]
+    columns:
+      - name: unified_customer_id
+        description: "Shared ID of the person or business."
+        data_tests: [unique, not_null]
+      - name: first_name
+        description: "First name from the most preferred record that has one."
+      - name: last_name
+        description: "Last name from the most preferred record that has one."
+      - name: full_name
+        description: "Full name from the most preferred record that has one."
+      - name: primary_email
+        description: "Email address, cleaned."
+      - name: primary_phone
+        description: "Phone number as the source wrote it."
+      - name: address_line_1
+        description: "First line of the address."
+      - name: city
+        description: "Town or city."
+      - name: postal_code
+        description: "Postcode."
+      - name: country_code
+        description: "Country code."
+      - name: customer_type
+        description: "Individual or business, as the source says."
+      - name: date_of_birth
+        description: "Date of birth."
+      - name: is_email_opted_in
+        description: "False if any record has opted out of email."
+      - name: is_sms_opted_in
+        description: "False if any record has opted out of text messages."
+      - name: is_mail_opted_in
+        description: "False if any record has opted out of post."
+      - name: source_record_count
+        description: "Source records behind the ID."
+      - name: source_system_count
+        description: "Systems that hold the person or business."
+      - name: first_seen_timestamp
+        description: "When the earliest record was created."
+      - name: is_deleted
+        description: "True when every source record has been deleted."
+  - name: stg_identity_customer
+    description: "One row per customer source record (system and ID together), with the values matching compares, cleaned the same way for every system."
+    columns:
+      - name: record_key
+        description: "Key of the source record: source system and customer ID."
+        data_tests: [unique, not_null]
+      - name: source_system
+        description: "The system the record came from; 'unknown' when the feed names none."
+      - name: customer_id
+        description: "The customer's ID in that system."
+      - name: is_business
+        description: "True for a business, which is matched by its name instead of a person's."
+      - name: match_email
+        description: "Email address trimmed and in lower case."
+      - name: match_phone
+        description: "Phone number as digits with the country code first."
+      - name: match_business_name
+        description: "Business name without its legal suffix, letters and digits only."
+      - name: is_deleted
+        description: "True when the source has deleted the record; it is not matched."

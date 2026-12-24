@@ -1,0 +1,32 @@
+version: 2
+
+unit_tests:
+  - name: acquisition_revenue_is_sales_before_tax
+    description: "New customers and their revenue: before tax and in the reporting currency, cancelled and deleted orders left out, 90 days from the first order."
+    model: fact_customer_acquisition_monthly
+    given:
+      - input: source('pub_orders', 'fact_order')
+        rows:
+          - {customer_id: c1, order_timestamp: "2026-01-05 10:00:00", order_status: Completed, is_cancelled: false,
+             is_deleted: false, line_total_amount: 120, line_tax_amount: 20}
+          - {customer_id: c1, order_timestamp: "2026-02-04 10:00:00", order_status: Completed, is_cancelled: false,
+             is_deleted: false, line_total_amount: 30, line_tax_amount: 5, currency_code: GBP}
+          - {customer_id: c1, order_timestamp: "2026-06-01 10:00:00", order_status: Completed, is_cancelled: false,
+             is_deleted: false, line_total_amount: 999, line_tax_amount: 0}
+          - {customer_id: c2, order_timestamp: "2026-01-06 10:00:00", order_status: Cancelled, is_cancelled: true,
+             is_deleted: false, line_total_amount: 500, line_tax_amount: 0}
+          - {customer_id: c3, order_timestamp: "2026-01-07 10:00:00", order_status: Completed, is_cancelled: false,
+             is_deleted: true, line_total_amount: 700, line_tax_amount: 0}
+      - input: source('pub_reference_data', 'fact_fx_rate_daily')
+        rows:
+          - {from_currency_code: GBP, to_currency_code: USD, rate_type: Average, rate_date: 2026-02-04, exchange_rate: 2}
+      - input: ref('fact_marketing_spend_daily')
+        rows:
+          - {date_key: 20260110, spend_amount: 300, is_deleted: false}
+      - input: source('pub_reference_data', 'dim_date')
+        rows:
+          - {date_key: 20260110, month_start_date: 2026-01-01}
+    expect:
+      rows:
+        - {month_start_date: 2026-01-01, marketing_spend: 300, new_customers: 1, first_order_revenue: 100,
+           revenue_first_90_days: 150, customer_acquisition_cost: 300, average_first_order_value: 100}

@@ -1,0 +1,490 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_payment
+    description: "Payment fact capturing tender activity, refunds, and processor details per order. dbt composite model: Fact; key payment_key is a hash of the grain (order_id, payment_timestamp); feed INTEGRATED_DB.PAYMENTS.stg_fact_payment."
+    config:
+      meta:
+        dq:
+          key: payment_key
+          required: [payment_key, order_id, payment_timestamp]
+          not_future: [payment_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [payments, stg_fact_payment]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_payment_payment_amount
+          arguments:
+            column_name: payment_amount
+            feed_project: payments
+            feed_table: stg_fact_payment
+            grain: ['order_id', 'payment_timestamp']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: payment_key
+        description: "Surrogate key for payment event Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: channel_key
+        description: "FK to REFERENCE_DATA.DIM_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_channel')", field: channel_key}
+      - name: order_line_key
+        description: "Optional FK to FACT_ORDER when payment is line-specific Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_orders', 'fact_order')", field: order_line_key}
+              config: {where: "order_line_key <> '-1'"}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: order_id
+        description: "Business order identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: transaction_reference
+        description: "Gateway transaction reference"
+      - name: order_line_number
+        description: "Business identifier of the order; used to find `order_line_key`."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: payment_method_code
+        description: "Payment method code (Cash, Credit, Gift Card, etc.)"
+      - name: payment_status
+        description: "Status (Authorized, Captured, Settled, Voided, Refunded)"
+      - name: payment_amount
+        description: "Amount paid"
+      - name: tip_amount
+        description: "Tip portion"
+      - name: fee_amount
+        description: "Processing fees charged"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: payment_processor
+        description: "Processor or gateway name"
+      - name: is_refund
+        description: "True when record represents a refund"
+      - name: refund_reference
+        description: "Original payment reference when refund"
+      - name: payment_timestamp
+        description: "Timestamp payment event occurred"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: is_successful
+        description: "True if payment was successful"
+      - name: error_message
+        description: "Error message if failed"
+      - name: processing_fee_amount
+        description: "Cost of processing the payment"
+      - name: net_payment_amount
+        description: "Payment amount minus processing fees"
+      - name: source_system
+        description: "Source system name"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record last update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_payment_transaction
+    description: "Payment transaction fact at transaction grain from payment processors and gateways. Tracks authorisations, captures, sales, refunds, and voids with detailed payment method, fee, fraud, and settlement information. Links to ORDERS.FACT_ORDER via ORDER_ID for revenue reconciliation. Enables payment analytics, fraud detection, chargeback analysis, and gateway fee optimisation. dbt composite model: Fact; key payment_transaction_key is a hash of the grain (transaction_id, payment_gateway); feed INTEGRATED_DB.PAYMENTS.stg_fact_payment_transaction."
+    config:
+      meta:
+        dq:
+          key: payment_transaction_key
+          required: [payment_transaction_key, transaction_id, payment_gateway]
+          not_future: [transaction_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [payments, stg_fact_payment_transaction]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_payment_transaction_transaction_amount
+          arguments:
+            column_name: transaction_amount
+            feed_project: payments
+            feed_table: stg_fact_payment_transaction
+            grain: ['transaction_id', 'payment_gateway']
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: payment_transaction_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: payment_method_key
+        description: "FK to REFERENCE_DATA.DIM_PAYMENT_METHOD Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_payment_method')", field: payment_method_key}
+      - name: transaction_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: transaction_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: transaction_id
+        description: "Payment gateway transaction ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: parent_transaction_id
+        description: "Parent transaction ID (for refunds/captures)"
+      - name: transaction_timestamp
+        description: "Transaction timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: order_id
+        description: "Associated order ID (links to FACT_ORDER)"
+      - name: payment_gateway
+        description: "Payment processor or gateway"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: gateway_transaction_id
+        description: "Gateway-specific transaction ID"
+      - name: gateway_reference_id
+        description: "Gateway reference/merchant ID"
+      - name: transaction_type
+        description: "Transaction type (Authorisation, Sale, Capture, Refund, Void)"
+      - name: is_authorization
+        description: "True if authorisation (hold)"
+      - name: is_capture
+        description: "True if capture (settlement)"
+      - name: is_sale
+        description: "True if direct sale (auth + capture)"
+      - name: is_refund
+        description: "True if refund"
+      - name: is_void
+        description: "True if void/cancellation"
+      - name: transaction_amount
+        description: "Transaction amount"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: amount_reporting_currency
+        description: "Amount in USD (converted)"
+      - name: payment_method_id
+        description: "Business identifier of the payment method; used to find `payment_method_key`."
+      - name: gateway_fee
+        description: "Payment gateway fee"
+      - name: network_fee
+        description: "Card network fee (Visa, Mastercard)"
+      - name: total_fees
+        description: "Total fees"
+      - name: net_amount
+        description: "Net amount after fees"
+      - name: payment_method
+        description: "Payment method type (Credit Card, Debit Card, PayPal, Apple Pay, Google Pay, Bank Transfer, Gift Card, Cryptocurrency)"
+      - name: card_brand
+        description: "Card brand (Visa, Mastercard, Amex, Discover)"
+      - name: card_last_4
+        description: "Last 4 digits of card"
+      - name: card_exp_month
+        description: "Card expiration month"
+      - name: card_exp_year
+        description: "Card expiration year"
+      - name: card_type
+        description: "Card type (Credit, Debit, Prepaid)"
+      - name: card_funding
+        description: "Card funding type (Credit, Debit)"
+      - name: card_country
+        description: "Card issuing country (ISO 3166-1 alpha-3)"
+      - name: wallet_type
+        description: "Digital wallet type (Apple Pay, Google Pay, Samsung Pay)"
+      - name: status
+        description: "Transaction status (Success, Pending, Failed, Declined, Voided, Refunded)"
+      - name: is_success
+        description: "True if transaction successful"
+      - name: is_pending
+        description: "True if transaction pending"
+      - name: is_failed
+        description: "True if transaction failed"
+      - name: is_declined
+        description: "True if declined by processor"
+      - name: failure_code
+        description: "Failure/decline code"
+      - name: failure_message
+        description: "Failure/decline message"
+      - name: decline_reason
+        description: "Reason for decline (Insufficient Funds, Invalid Card, Do Not Honor)"
+      - name: authorization_code
+        description: "Authorisation code from gateway"
+      - name: avs_result_code
+        description: "Address Verification System result"
+      - name: cvv_result_code
+        description: "CVV verification result"
+      - name: risk_level
+        description: "Risk level (Low, Medium, High)"
+      - name: risk_score
+        description: "Risk score (0-100)"
+      - name: is_3d_secure
+        description: "True if 3D Secure authenticated"
+      - name: fraud_score
+        description: "Fraud score from gateway"
+      - name: is_fraudulent
+        description: "True if marked as fraudulent"
+      - name: is_disputed
+        description: "True if transaction disputed (chargeback)"
+      - name: dispute_date
+        description: "Dispute/chargeback date"
+      - name: dispute_reason
+        description: "Dispute reason"
+      - name: dispute_status
+        description: "Dispute status (Won, Lost, Pending)"
+      - name: settlement_date
+        description: "Settlement/payout date"
+      - name: settlement_batch_id
+        description: "Settlement batch ID"
+      - name: days_to_settlement
+        description: "Days from transaction to settlement"
+      - name: customer_email
+        description: "Customer email"
+      - name: billing_country
+        description: "Billing country"
+      - name: billing_zip
+        description: "Billing ZIP/postal code"
+      - name: ip_address
+        description: "Customer IP address"
+      - name: ip_country
+        description: "IP country (for fraud detection)"
+      - name: is_reconciled
+        description: "True if reconciled with bank statement"
+      - name: reconciliation_date
+        description: "Reconciliation date"
+      - name: bank_reference
+        description: "Bank reference number"
+      - name: refund_reason
+        description: "Refund reason"
+      - name: refund_initiated_by
+        description: "Who initiated refund (Customer, Merchant, Gateway)"
+      - name: original_transaction_id
+        description: "Original transaction ID being refunded"
+      - name: is_partial_refund
+        description: "True if partial refund"
+      - name: is_recurring
+        description: "True if recurring/subscription payment"
+      - name: subscription_id
+        description: "Subscription ID"
+      - name: recurring_cycle
+        description: "Recurring cycle (Monthly, Annual)"
+      - name: installment_plan_id
+        description: "BNPL Installment Plan ID"
+      - name: installment_number
+        description: "Installment number (e.g., 1 of 4)"
+      - name: is_bnpl
+        description: "True if Buy Now Pay Later transaction"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source payment system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_payment_dispute
+    description: "Payment dispute and chargeback fact table. Tracks lifecycle of disputes from the payment processor, including financial impact and resolution status. dbt composite model: Fact; key dispute_key is a hash of the grain (dispute_id); feed INTEGRATED_DB.PAYMENTS.stg_fact_payment_dispute."
+    config:
+      meta:
+        dq:
+          key: dispute_key
+          required: [dispute_key, dispute_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [payments, stg_fact_payment_dispute]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: dispute_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: payment_transaction_key
+        description: "FK to PAYMENTS.FACT_PAYMENT_TRANSACTION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_payment_transaction'), field: payment_transaction_key}
+              config: {where: "payment_transaction_key <> '-1'"}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: payment_gateway
+        description: "Business identifier of the payment transaction; used to find `payment_transaction_key`."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: dispute_id
+        description: "Gateway Dispute/Chargeback ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: payment_transaction_id
+        description: "Business identifier of the payment transaction; used to find `payment_transaction_key`."
+      - name: dispute_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (Dispute Date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: dispute_reason_code
+        description: "Reason code (e.g., 10.4)"
+      - name: dispute_reason_description
+        description: "Description of dispute reason"
+      - name: dispute_status
+        description: "Status (Open, Won, Lost, Under Review)"
+      - name: dispute_stage
+        description: "Stage (Inquiry, Chargeback, Pre-Arbitration)"
+      - name: dispute_amount
+        description: "Amount disputed"
+      - name: fee_amount
+        description: "Chargeback fee"
+      - name: net_loss_amount
+        description: "Total loss if lost (Amount + Fee)"
+      - name: evidence_submitted_date
+        description: "Date evidence was submitted"
+      - name: evidence_due_date
+        description: "Deadline for evidence"
+      - name: resolution_date
+        description: "Date dispute was resolved"
+      - name: win_probability
+        description: "Estimated probability of winning (0-100)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (payment processor)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_payout
+    description: "One row per amount a payment gateway paid out to the bank, with the fees it kept."
+    config:
+      meta:
+        dq:
+          key: payout_key
+          required: [payout_key, payout_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [payments, stg_fact_payout]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_payout_net_amount
+          arguments:
+            column_name: net_amount
+            feed_project: payments
+            feed_table: stg_fact_payout
+            grain: ['payout_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: payout_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: payout_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: payout_id
+        description: "Business identifier; part of the key of the payout."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

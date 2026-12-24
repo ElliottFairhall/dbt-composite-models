@@ -1,0 +1,115 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: product_analytics_semantic_model
+description: "Product usage (events, sessions, users) and experiment results."
+tables:
+- name: sessions
+  description: "User sessions."
+  base_table:
+    database: MODELS_DB
+    schema: PRODUCT_ANALYTICS
+    table: FACT_USER_SESSION
+  primary_key:
+    columns:
+    - SESSION_KEY
+  time_dimensions:
+  - name: session_start
+    expr: SESSION_START
+    data_type: TIMESTAMP
+  dimensions:
+  - name: user_key
+    expr: USER_KEY
+    data_type: VARCHAR
+  - name: platform
+    expr: PLATFORM
+    data_type: VARCHAR
+  facts:
+  - name: duration_seconds
+    expr: DURATION_SECONDS
+    data_type: NUMBER
+  - name: event_count
+    expr: EVENT_COUNT
+    data_type: NUMBER
+  metrics:
+  - name: sessions
+    expr: COUNT(*)
+    description: "Number of sessions."
+  - name: active_users
+    expr: COUNT(DISTINCT user_key)
+    description: "Distinct users with a session."
+    synonyms:
+    - dau
+    - mau
+  - name: average_session_seconds
+    expr: AVG(duration_seconds)
+    description: "Average session length."
+- name: experiment_results
+  description: "Results per experiment variant."
+  base_table:
+    database: MODELS_DB
+    schema: PRODUCT_ANALYTICS
+    table: FACT_EXPERIMENT_RESULT
+  primary_key:
+    columns:
+    - EXPERIMENT_RESULT_KEY
+  dimensions:
+  - name: experiment_key
+    expr: EXPERIMENT_KEY
+    data_type: VARCHAR
+  - name: variant_name
+    expr: VARIANT_NAME
+    data_type: VARCHAR
+  - name: is_control
+    expr: IS_CONTROL
+    data_type: BOOLEAN
+  - name: is_significant_95
+    expr: IS_SIGNIFICANT_95
+    data_type: BOOLEAN
+  facts:
+  - name: users
+    expr: USERS
+    data_type: NUMBER
+  - name: conversions
+    expr: CONVERSIONS
+    data_type: NUMBER
+  - name: relative_uplift
+    expr: RELATIVE_UPLIFT
+    data_type: NUMBER
+  - name: z_score
+    expr: Z_SCORE
+    data_type: NUMBER
+  metrics:
+  - name: conversion_rate
+    expr: SUM(conversions) / NULLIF(SUM(users), 0)
+    description: "Conversions over users assigned."
+- name: experiments
+  description: "Experiments and their hypothesis."
+  base_table:
+    database: MODELS_DB
+    schema: PRODUCT_ANALYTICS
+    table: DIM_EXPERIMENT
+  primary_key:
+    columns:
+    - EXPERIMENT_KEY
+  dimensions:
+  - name: experiment_key
+    expr: EXPERIMENT_KEY
+    data_type: VARCHAR
+  - name: experiment_name
+    expr: EXPERIMENT_NAME
+    data_type: VARCHAR
+  - name: primary_metric
+    expr: PRIMARY_METRIC
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+relationships:
+- name: experiment_results_to_experiments
+  left_table: experiment_results
+  right_table: experiments
+  relationship_columns:
+  - left_column: experiment_key
+    right_column: experiment_key
+  relationship_type: many_to_one
+  join_type: left_outer

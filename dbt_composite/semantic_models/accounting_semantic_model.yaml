@@ -1,0 +1,335 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: accounting_semantic_model
+description: "Accounting across legal entities: ledger balances by period and scenario (actual, budget, forecast), the chart of accounts, entities, cost centres, customer receipts and supplier payments. Amounts are signed: debits positive, credits negative, in the entity's functional currency."
+tables:
+- name: period_balances
+  description: "Ledger balance per entity, account, cost centre, fiscal period and scenario."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: FACT_GL_PERIOD_BALANCE
+  primary_key:
+    columns:
+    - GL_PERIOD_BALANCE_KEY
+  time_dimensions:
+  - name: period_end_date
+    expr: PERIOD_END_DATE
+    data_type: DATE
+  dimensions:
+  - name: legal_entity_key
+    expr: LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  - name: gl_account_key
+    expr: GL_ACCOUNT_KEY
+    data_type: VARCHAR
+  - name: cost_center_key
+    expr: COST_CENTER_KEY
+    data_type: VARCHAR
+  - name: fiscal_year
+    expr: FISCAL_YEAR
+    data_type: NUMBER
+  - name: fiscal_period
+    expr: FISCAL_PERIOD
+    data_type: NUMBER
+  - name: scenario
+    expr: SCENARIO
+    data_type: VARCHAR
+    sample_values:
+    - "Actual"
+    - "Budget"
+    - "Forecast"
+  - name: scenario_version
+    expr: SCENARIO_VERSION
+    data_type: VARCHAR
+  - name: currency
+    expr: FUNCTIONAL_CURRENCY_CODE
+    data_type: VARCHAR
+  - name: intercompany_entity_key
+    expr: INTERCOMPANY_LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  facts:
+  - name: opening_balance
+    expr: OPENING_BALANCE
+    data_type: NUMBER
+  - name: closing_balance
+    expr: CLOSING_BALANCE
+    data_type: NUMBER
+  - name: period_debit
+    expr: PERIOD_DEBIT
+    data_type: NUMBER
+  - name: period_credit
+    expr: PERIOD_CREDIT
+    data_type: NUMBER
+  - name: period_net
+    expr: PERIOD_NET
+    data_type: NUMBER
+  - name: actual_net
+    expr: CASE WHEN SCENARIO = 'Actual' THEN PERIOD_NET ELSE 0 END
+    data_type: NUMBER
+  - name: budget_net
+    expr: CASE WHEN SCENARIO = 'Budget' THEN PERIOD_NET ELSE 0 END
+    data_type: NUMBER
+  - name: forecast_net
+    expr: CASE WHEN SCENARIO = 'Forecast' THEN PERIOD_NET ELSE 0 END
+    data_type: NUMBER
+  metrics:
+  - name: net_movement
+    expr: SUM(period_net)
+    description: "Net movement in the period (debits less credits); filter on one scenario."
+  - name: closing_balance_total
+    expr: SUM(closing_balance)
+    description: "Balance at period end; filter on one scenario and do not add across periods."
+    synonyms:
+    - balance
+  - name: actual_amount
+    expr: SUM(actual_net)
+    description: "Actual net movement."
+  - name: budget_amount
+    expr: SUM(budget_net)
+    description: "Budget net movement; set the scenario version when several are loaded."
+  - name: budget_variance
+    expr: SUM(actual_net) - SUM(budget_net)
+    description: "Actual less budget, signed: for income and costs negative is favourable."
+  - name: forecast_variance
+    expr: SUM(actual_net) - SUM(forecast_net)
+    description: "Actual less forecast."
+- name: gl_accounts
+  description: "Chart of accounts."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: DIM_GL_ACCOUNT
+  primary_key:
+    columns:
+    - GL_ACCOUNT_KEY
+  dimensions:
+  - name: gl_account_key
+    expr: GL_ACCOUNT_KEY
+    data_type: VARCHAR
+  - name: account_number
+    expr: ACCOUNT_NUMBER
+    data_type: VARCHAR
+  - name: account_name
+    expr: ACCOUNT_NAME
+    data_type: VARCHAR
+  - name: account_type
+    expr: ACCOUNT_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - "Asset"
+    - "Liability"
+    - "Equity"
+    - "Revenue"
+    - "Expense"
+  - name: account_sub_type
+    expr: ACCOUNT_SUB_TYPE
+    data_type: VARCHAR
+  - name: cash_flow_category
+    expr: CASH_FLOW_CATEGORY
+    data_type: VARCHAR
+    sample_values:
+    - "Operating"
+    - "Investing"
+    - "Financing"
+  - name: group_account_number
+    expr: GROUP_ACCOUNT_NUMBER
+    data_type: VARCHAR
+- name: legal_entities
+  description: "Legal entities (companies) and their functional currency."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: DIM_LEGAL_ENTITY
+  primary_key:
+    columns:
+    - LEGAL_ENTITY_KEY
+  dimensions:
+  - name: legal_entity_key
+    expr: LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  - name: legal_entity_code
+    expr: LEGAL_ENTITY_CODE
+    data_type: VARCHAR
+  - name: legal_entity_name
+    expr: LEGAL_ENTITY_NAME
+    data_type: VARCHAR
+  - name: country_code
+    expr: COUNTRY_CODE
+    data_type: VARCHAR
+  - name: functional_currency
+    expr: FUNCTIONAL_CURRENCY_CODE
+    data_type: VARCHAR
+  - name: consolidation_method
+    expr: CONSOLIDATION_METHOD
+    data_type: VARCHAR
+- name: cost_centers
+  description: "Cost centres: the departments and functions costs are tracked against."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: DIM_COST_CENTER
+  primary_key:
+    columns:
+    - COST_CENTER_KEY
+  dimensions:
+  - name: cost_center_key
+    expr: COST_CENTER_KEY
+    data_type: VARCHAR
+  - name: cost_center_code
+    expr: COST_CENTER_CODE
+    data_type: VARCHAR
+  - name: cost_center_name
+    expr: COST_CENTER_NAME
+    data_type: VARCHAR
+  - name: function_name
+    expr: FUNCTION_NAME
+    data_type: VARCHAR
+  - name: department_name
+    expr: DEPARTMENT_NAME
+    data_type: VARCHAR
+- name: customer_receipts
+  description: "Customer payments applied to invoices."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: FACT_AR_RECEIPT
+  primary_key:
+    columns:
+    - AR_RECEIPT_KEY
+  time_dimensions:
+  - name: receipt_date
+    expr: RECEIPT_DATE
+    data_type: DATE
+  dimensions:
+  - name: legal_entity_key
+    expr: LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: payment_method
+    expr: PAYMENT_METHOD
+    data_type: VARCHAR
+  - name: currency
+    expr: CURRENCY_CODE
+    data_type: VARCHAR
+  - name: is_reversed
+    expr: IS_REVERSED
+    data_type: BOOLEAN
+  facts:
+  - name: applied_amount
+    expr: APPLIED_AMOUNT
+    data_type: NUMBER
+  - name: discount_taken
+    expr: DISCOUNT_TAKEN_AMOUNT
+    data_type: NUMBER
+  - name: days_to_pay
+    expr: DATEDIFF('day', INVOICE_DATE, RECEIPT_DATE)
+    data_type: NUMBER
+  - name: days_past_due
+    expr: DATEDIFF('day', INVOICE_DUE_DATE, RECEIPT_DATE)
+    data_type: NUMBER
+  metrics:
+  - name: cash_collected
+    expr: SUM(CASE WHEN NOT COALESCE(is_reversed, FALSE) THEN applied_amount ELSE 0 END)
+    description: "Cash applied to invoices, reversals excluded."
+  - name: average_days_to_pay
+    expr: AVG(days_to_pay)
+    description: "Average days from invoice to receipt."
+  - name: on_time_collection_rate
+    expr: AVG(CASE WHEN days_past_due <= 0 THEN 1 ELSE 0 END)
+    description: "Share of applications received by the due date."
+- name: supplier_payments
+  description: "Payments to suppliers applied to bills."
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: FACT_AP_PAYMENT
+  primary_key:
+    columns:
+    - AP_PAYMENT_KEY
+  time_dimensions:
+  - name: payment_date
+    expr: PAYMENT_DATE
+    data_type: DATE
+  dimensions:
+  - name: legal_entity_key
+    expr: LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  - name: vendor_key
+    expr: VENDOR_KEY
+    data_type: VARCHAR
+  - name: payment_method
+    expr: PAYMENT_METHOD
+    data_type: VARCHAR
+  - name: currency
+    expr: CURRENCY_CODE
+    data_type: VARCHAR
+  - name: is_void
+    expr: IS_VOID
+    data_type: BOOLEAN
+  facts:
+  - name: payment_amount
+    expr: PAYMENT_AMOUNT
+    data_type: NUMBER
+  - name: discount_available
+    expr: DISCOUNT_AVAILABLE_AMOUNT
+    data_type: NUMBER
+  - name: discount_taken
+    expr: DISCOUNT_TAKEN_AMOUNT
+    data_type: NUMBER
+  - name: days_past_due
+    expr: DATEDIFF('day', BILL_DUE_DATE, PAYMENT_DATE)
+    data_type: NUMBER
+  metrics:
+  - name: cash_paid
+    expr: SUM(CASE WHEN NOT COALESCE(is_void, FALSE) THEN payment_amount ELSE 0 END)
+    description: "Cash paid to suppliers, void payments excluded."
+  - name: discount_capture_rate
+    expr: SUM(discount_taken) / NULLIF(SUM(discount_available), 0)
+    description: "Share of early-payment discount offered that was taken."
+  - name: on_time_payment_rate
+    expr: AVG(CASE WHEN days_past_due <= 0 THEN 1 ELSE 0 END)
+    description: "Share of payments made by the due date."
+relationships:
+- name: period_balances_to_gl_accounts
+  left_table: period_balances
+  right_table: gl_accounts
+  relationship_columns:
+  - left_column: gl_account_key
+    right_column: gl_account_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: period_balances_to_legal_entities
+  left_table: period_balances
+  right_table: legal_entities
+  relationship_columns:
+  - left_column: legal_entity_key
+    right_column: legal_entity_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: period_balances_to_cost_centers
+  left_table: period_balances
+  right_table: cost_centers
+  relationship_columns:
+  - left_column: cost_center_key
+    right_column: cost_center_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: customer_receipts_to_legal_entities
+  left_table: customer_receipts
+  right_table: legal_entities
+  relationship_columns:
+  - left_column: legal_entity_key
+    right_column: legal_entity_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: supplier_payments_to_legal_entities
+  left_table: supplier_payments
+  right_table: legal_entities
+  relationship_columns:
+  - left_column: legal_entity_key
+    right_column: legal_entity_key
+  relationship_type: many_to_one
+  join_type: left_outer

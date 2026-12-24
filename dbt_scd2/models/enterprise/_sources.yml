@@ -1,0 +1,44 @@
+version: 2
+
+sources:
+  - name: raw_reference_data
+    database: RAW_DB
+    schema: REFERENCE_DATA
+    tables:
+      - name: CUSTOMER
+        description: Raw landing table for conformed customer master (RAW_DB.REFERENCE_DATA.CUSTOMER).
+
+  - name: raw_products
+    database: RAW_DB
+    schema: PRODUCTS
+    tables:
+      - name: PRODUCT
+        description: Raw landing table for omnichannel product catalogue (RAW_DB.PRODUCTS.PRODUCT).
+
+  - name: raw_sales_crm
+    database: RAW_DB
+    schema: SALES_CRM
+    tables:
+      - name: ACCOUNT
+        description: Raw landing table for B2B CRM accounts (RAW_DB.SALES_CRM.ACCOUNT).
+
+  - name: integrated_reference_data
+    database: INTEGRATED_DB
+    schema: REFERENCE_DATA
+    tables:
+      - name: STG_DIM_CUSTOMER
+        description: Existing integrated staging table for DIM_CUSTOMER.
+
+  - name: integrated_products
+    database: INTEGRATED_DB
+    schema: PRODUCTS
+    tables:
+      - name: STG_DIM_PRODUCT
+        description: Existing integrated staging table for DIM_PRODUCT.
+
+  - name: integrated_sales_crm
+    database: INTEGRATED_DB
+    schema: SALES_CRM
+    tables:
+      - name: STG_DIM_ACCOUNT
+        description: Existing integrated staging table for DIM_ACCOUNT.

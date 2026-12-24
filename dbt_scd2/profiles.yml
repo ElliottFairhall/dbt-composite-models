@@ -1,0 +1,42 @@
+scd2_demo:
+  target: "{{ env_var('SCD2_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: scd2.duckdb
+      schema: main
+      threads: 1
+      attach:
+        - path: admin_db.duckdb   # stands in for Snowflake's ADMIN_DB
+          alias: admin_db
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DEMO_DB') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'SCD2_DEMO') }}"
+      threads: 1
+    # Key-pair login, the same variables as dbt_composite's snowflake_key.
+    snowflake_key:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', '') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DEMO_DB') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'SCD2_DEMO') }}"
+      threads: 1
+    snowflake_enterprise:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'MODELS_DB') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'REFERENCE_DATA') }}"
+      threads: 1

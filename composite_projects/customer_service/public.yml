@@ -1,0 +1,5 @@
+models:
+- dim_agent
+- fact_customer_interaction
+- fact_support_ticket
+- fact_ticket_message

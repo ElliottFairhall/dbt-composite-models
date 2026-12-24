@@ -1,0 +1,151 @@
+version: 2
+
+models:
+
+  - name: dt_pipeline_health_daily
+    description: "Daily recruiting pipeline by department and seniority: applications in each stage, those reaching each stage, and the outcomes. Grain: one row per pipeline_date, department, seniority_level. Dynamic table in the reporting project; reads dim_job_opening, fact_application."
+    columns:
+      - name: pipeline_date
+        description: "Pipeline date."
+      - name: department
+        description: "Hiring department"
+      - name: seniority_level
+        description: "Level: intern | junior | mid | senior | staff | principal | lead | manager | director | vp | exec"
+      - name: total_applications
+        description: "Total applications."
+      - name: total_active
+        description: "Total active."
+      - name: stage_applied
+        description: "Stage applied."
+      - name: stage_screening
+        description: "Stage screening."
+      - name: stage_phone_interview
+        description: "Stage phone interview."
+      - name: stage_technical
+        description: "Stage technical."
+      - name: stage_onsite
+        description: "Stage onsite."
+      - name: stage_offer
+        description: "Stage offer."
+      - name: total_hired
+        description: "Total hired."
+      - name: total_rejected
+        description: "Total rejected."
+      - name: total_withdrawn
+        description: "Total withdrawn."
+      - name: reached_screen
+        description: "Reached screen."
+      - name: reached_phone
+        description: "Reached phone."
+      - name: reached_technical
+        description: "Reached technical."
+      - name: reached_onsite
+        description: "Reached onsite."
+      - name: received_offer
+        description: "Received offer."
+      - name: screen_rate_pct
+        description: "Reached screen divided by total applications (empty when that is zero) multiplied by 100."
+      - name: phone_pass_rate_pct
+        description: "Reached phone divided by reached screen (empty when that is zero) multiplied by 100."
+      - name: technical_pass_rate_pct
+        description: "Reached onsite divided by reached technical (empty when that is zero) multiplied by 100."
+      - name: offer_accept_rate_pct
+        description: "Total hired divided by received offer (empty when that is zero) multiplied by 100."
+      - name: offer_conversion_rate_pct
+        description: "Received offer divided by total applications (empty when that is zero) multiplied by 100."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_source_channel_monthly
+    description: "Recruiting by source channel each month: applications, hires, rejections, withdrawals, hire rate and days to hire, with growth on the previous month. Grain: one row per month_start, source_channel. Dynamic table in the reporting project; reads dim_candidate, fact_application."
+    columns:
+      - name: month_start
+        description: "Month start."
+      - name: source_channel
+        description: "How candidate entered pipeline: referral | job_board | linkedin | career_page | agency | event"
+      - name: applications
+        description: "Applications."
+      - name: hires
+        description: "Hires."
+      - name: rejections
+        description: "Rejections."
+      - name: withdrawals
+        description: "Withdrawals."
+      - name: hire_rate_pct
+        description: "Hires divided by applications (empty when that is zero) multiplied by 100."
+      - name: avg_days_to_hire
+        description: "Average days to hire."
+      - name: avg_days_to_offer
+        description: "Average days to offer."
+      - name: prior_month_applications
+        description: "Applications, or 0 when empty."
+      - name: application_growth_pct
+        description: "(applications less applications, or 0 when empty) divided by applications (empty when that is zero) multiplied by 100."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_time_to_hire_weekly
+    description: "How long hiring takes each week by department, source channel and seniority: hires, and average and percentile days to hire. Grain: one row per week_start, department, source_channel, seniority_level. Dynamic table in the reporting project; reads dim_job_opening, dim_candidate, fact_application."
+    columns:
+      - name: week_start
+        description: "Week start."
+      - name: department
+        description: "Hiring department"
+      - name: source_channel
+        description: "How candidate entered pipeline: referral | job_board | linkedin | career_page | agency | event"
+      - name: seniority_level
+        description: "Level: intern | junior | mid | senior | staff | principal | lead | manager | director | vp | exec"
+      - name: hires
+        description: "Number of rows."
+      - name: avg_days_to_hire
+        description: "Average days to hire."
+      - name: p50_days_to_hire
+        description: "The median days to hire: half of the hires took this many days or fewer."
+      - name: p75_days_to_hire
+        description: "Three quarters of the hires took this many days or fewer."
+      - name: p90_days_to_hire
+        description: "Nine tenths of the hires took this many days or fewer."
+      - name: avg_days_to_first_screen
+        description: "Average days to first screen."
+      - name: avg_days_to_offer
+        description: "Average days to offer."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_recruiter_scorecard
+    description: "Scorecard of each recruiter: applications managed, hires, rejections, active pipeline, days to hire, and interviews and scorecards submitted. Grain: one row per recruiter_id, source_system. View in the reporting project; reads fact_application, fact_interview."
+    columns:
+      - name: recruiter_id
+        description: "ID of assigned recruiter"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: applications_managed
+        description: "Applications managed."
+      - name: hires
+        description: "Hires."
+      - name: rejections
+        description: "Rejections."
+      - name: active_pipeline
+        description: "Active pipeline."
+      - name: hire_rate_pct
+        description: "Hires divided by hires plus rejections (empty when that is zero) multiplied by 100."
+      - name: avg_days_to_hire
+        description: "Average days to hire."
+      - name: avg_days_to_offer
+        description: "Average days to offer."
+      - name: interviews_coordinated
+        description: "Interviews conducted, or 0 when empty."
+      - name: scorecards_submitted
+        description: "Scorecards submitted, or 0 when empty."
+      - name: scorecard_submission_rate_pct
+        description: "Scorecards submitted, or 0 when empty divided by interviews conducted (empty when that is zero) multiplied by 100."
+      - name: positive_recommendation_pct
+        description: "Positive scorecards divided by scorecards submitted (empty when that is zero) multiplied by 100."
+      - name: scorecard_as_of_date
+        description: "Today's date."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

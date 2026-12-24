@@ -1,0 +1,14 @@
+models:
+- dim_course
+- dim_survey
+- fact_benefit_enrolment
+- fact_employee_change
+- fact_employee_sentiment
+- fact_headcount_plan
+- fact_leave_request
+- fact_payroll_summary
+- fact_performance_review
+- fact_safety_incident
+- fact_shift_labor
+- fact_time_punch
+- fact_training_progress

@@ -1,0 +1,87 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: recruiting_semantic_model
+description: "Hiring funnel: applications, interviews and job openings."
+tables:
+- name: applications
+  description: "Applications to job openings."
+  base_table:
+    database: MODELS_DB
+    schema: RECRUITING
+    table: FACT_APPLICATION
+  primary_key:
+    columns:
+    - APPLICATION_KEY
+  time_dimensions:
+  - name: applied_at
+    expr: APPLIED_AT
+    data_type: TIMESTAMP
+  dimensions:
+  - name: job_key
+    expr: JOB_KEY
+    data_type: VARCHAR
+  - name: current_stage
+    expr: CURRENT_STAGE
+    data_type: VARCHAR
+  - name: rejection_reason
+    expr: REJECTION_REASON
+    data_type: VARCHAR
+  - name: is_hired
+    expr: IS_HIRED
+    data_type: BOOLEAN
+  facts:
+  - name: days_to_hire
+    expr: DAYS_TO_HIRE
+    data_type: NUMBER
+  - name: days_to_offer
+    expr: DAYS_TO_OFFER
+    data_type: NUMBER
+  metrics:
+  - name: applications
+    expr: COUNT(*)
+    description: "Number of applications."
+  - name: hires
+    expr: SUM(CASE WHEN is_hired THEN 1 ELSE 0 END)
+    description: "Applications that ended in a hire."
+  - name: hire_rate
+    expr: AVG(CASE WHEN is_hired THEN 1 ELSE 0 END)
+    description: "Share of applications hired."
+  - name: average_time_to_hire_days
+    expr: AVG(days_to_hire)
+    description: "Days from application to hire."
+    synonyms:
+    - time_to_hire
+- name: job_openings
+  description: "Job openings."
+  base_table:
+    database: MODELS_DB
+    schema: RECRUITING
+    table: DIM_JOB_OPENING
+  primary_key:
+    columns:
+    - JOB_KEY
+  dimensions:
+  - name: job_key
+    expr: JOB_KEY
+    data_type: VARCHAR
+  - name: job_title
+    expr: JOB_TITLE
+    data_type: VARCHAR
+  - name: department
+    expr: DEPARTMENT
+    data_type: VARCHAR
+  - name: seniority_level
+    expr: SENIORITY_LEVEL
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+relationships:
+- name: applications_to_job_openings
+  left_table: applications
+  right_table: job_openings
+  relationship_columns:
+  - left_column: job_key
+    right_column: job_key
+  relationship_type: many_to_one
+  join_type: left_outer

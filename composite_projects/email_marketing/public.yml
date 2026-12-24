@@ -1,0 +1,6 @@
+models:
+- dim_email_campaign
+- dim_email_flow
+- dim_email_list
+- fact_email_campaign_daily
+- fact_list_snapshot_daily

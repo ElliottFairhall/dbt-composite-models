@@ -1,0 +1,1535 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: dim_business_unit
+    description: "Business unit hierarchy dimension providing ownership context for reporting across domains. dbt composite model: Type 1 dimension; key business_unit_key is a hash of the business key (business_unit_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_business_unit."
+    config:
+      meta:
+        dq:
+          key: business_unit_key
+          required: [business_unit_key, business_unit_id]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [reference_data, stg_dim_business_unit]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: business_unit_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: business_unit_key
+        description: "Surrogate key for business unit Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: business_unit_id
+        description: "Natural identifier (e.g., BU001)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "business_unit_key <> '-1'"}
+      - name: business_unit_name
+        description: "Business unit name"
+      - name: business_segment
+        description: "Segment (Corporate, Franchise, Digital, Supply Chain)"
+      - name: parent_business_unit_id
+        description: "Parent business unit identifier"
+      - name: domain
+        description: "Owning domain (F_AND_B, MARKETING, etc.)"
+      - name: region
+        description: "Optional geographic responsibility"
+      - name: owner_name
+        description: "Business owner"
+      - name: owner_email
+        description: "Business owner email"
+      - name: start_date
+        description: "Effective start date"
+      - name: end_date
+        description: "Effective end date"
+      - name: is_active
+        description: "Active flag"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_channel
+    description: "Conformed channel dimension covering ordering, marketing, and METADATA touchpoints. dbt composite model: Type 1 dimension; key channel_key is a hash of the business key (channel_code); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_channel."
+    config:
+      meta:
+        dq:
+          key: channel_key
+          required: [channel_key, channel_code]
+          dup_feed: [reference_data, stg_dim_channel]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: channel_key}
+    columns:
+      - name: channel_key
+        description: "Surrogate key for channel Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: channel_code
+        description: "Channel code (IN_STORE, WEB, APP, PHONE, THIRD_PARTY)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "channel_key <> '-1'"}
+      - name: channel_name
+        description: "Channel display name"
+      - name: channel_group
+        description: "Grouping (On-Premise, Off-Premise, Digital)"
+      - name: description
+        description: "Extended description"
+      - name: is_active
+        description: "Flag indicating active channel"
+      - name: created_source_system
+        description: "Source that created the record"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: source_system
+        description: "Source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_device
+    description: "Device dimension for digital analytics and cross-channel attribution. dbt composite model: Type 1 dimension; key device_key is a hash of the business key (device_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_device."
+    config:
+      meta:
+        dq:
+          key: device_key
+          required: [device_key, device_id]
+          dup_feed: [reference_data, stg_dim_device]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: device_key}
+    columns:
+      - name: device_key
+        description: "Surrogate key for device Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: device_id
+        description: "Device identifier or fingerprint"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "device_key <> '-1'"}
+      - name: device_type
+        description: "Type (Desktop, Mobile, Tablet, Kiosk, POS)"
+      - name: platform
+        description: "Platform (iOS, Android, Web, Windows, Mac)"
+      - name: browser
+        description: "Browser where applicable"
+      - name: app_version
+        description: "Application version"
+      - name: os_version
+        description: "Operating system version"
+      - name: is_shared
+        description: "True if device is shared (kiosk/POS)"
+      - name: first_seen_timestamp
+        description: "First time device was observed"
+      - name: last_seen_timestamp
+        description: "Most recent time device was observed"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_employee
+    description: "History of the employee: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_employee."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_employee')}}}]
+  - name: dim_employee
+    description: "Employee dimension (SCD2) capturing HR and staffing attributes for labour analytics. dbt composite model: Type 2 dimension; key employee_key is a hash of the business key (employee_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_employee."
+    config:
+      meta:
+        dq:
+          key: employee_key
+          required: [employee_key, employee_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: employee_key}
+    columns:
+      - name: employee_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: org_unit_key
+        description: "FK to DIM_ORG_UNIT: the team or department; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_org_unit'), field: org_unit_key}
+      - name: location_key
+        description: "FK to DIM_LOCATION for base assignment Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_location'), field: location_key}
+      - name: manager_employee_key
+        description: "Manager surrogate key (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_employee'), field: employee_durable_key}
+              config: {where: "manager_employee_key <> '-1'"}
+      - name: employee_durable_key
+        description: "The same for every version of one employee."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: employee_id
+        description: "Business employee identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "employee_key <> '-1'"}
+      - name: first_name
+        description: "First name"
+      - name: last_name
+        description: "Last name"
+      - name: full_name
+        description: "Full display name"
+      - name: email_address
+        description: "Work email"
+      - name: phone_number
+        description: "Primary phone number"
+      - name: hire_date
+        description: "Hire date"
+      - name: termination_date
+        description: "Termination date if applicable"
+      - name: employment_status
+        description: "Status (Active, Leave, Terminated)"
+      - name: employee_type
+        description: "Type (Hourly, Salaried, Contractor)"
+      - name: job_title
+        description: "Current job title"
+      - name: job_family
+        description: "Role family or category"
+      - name: department
+        description: "Department name"
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: manager_employee_id
+        description: "Manager business identifier"
+      - name: hourly_rate
+        description: "Hourly rate (if hourly employee)"
+      - name: annual_salary
+        description: "Annual salary (if salaried)"
+      - name: is_union_member
+        description: "Union membership flag"
+      - name: certifications
+        description: "Delimited list of certifications"
+      - name: shift_preference
+        description: "Preferred shift"
+      - name: gender
+        description: "Self-identified gender"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Originating HR system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: org_unit_id
+        description: "Business identifier of the org unit; used to find `org_unit_key`."
+  - name: ods_location
+    description: "History of the location: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_location."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_location')}}}]
+  - name: dim_location
+    description: "Conformed Location dimension for address, attributes, operating hours, and tier. dbt composite model: Type 2 dimension; key location_key is a hash of the business key (location_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_location."
+    config:
+      meta:
+        dq:
+          key: location_key
+          required: [location_key, location_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: location_key}
+    columns:
+      - name: location_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_durable_key
+        description: "The same for every version of one location."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: location_id
+        description: "Location business identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "location_key <> '-1'"}
+      - name: location_name
+        description: "Location name"
+      - name: location_type
+        description: "Type (Restaurant, Cafe, Bar, Food Truck, Ghost Kitchen, Quick Service)"
+      - name: brand
+        description: "Brand/concept name"
+      - name: address_line_1
+        description: "Street address line 1"
+      - name: city
+        description: "City"
+      - name: state_province
+        description: "State or province"
+      - name: postal_code
+        description: "Postal/ZIP code"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: latitude
+        description: "Latitude"
+      - name: longitude
+        description: "Longitude"
+      - name: region
+        description: "Geographic region"
+      - name: district
+        description: "District/territory"
+      - name: market
+        description: "Market/DMA"
+      - name: site_manager
+        description: "Name of the person who runs the site."
+      - name: opening_date
+        description: "Date location opened"
+      - name: closing_date
+        description: "Date location closed (if applicable)"
+      - name: is_active
+        description: "Operating status"
+      - name: square_footage
+        description: "Total square footage"
+      - name: weekday_open_time
+        description: "Weekday opening time"
+      - name: weekday_close_time
+        description: "Weekday closing time"
+      - name: weekend_open_time
+        description: "Weekend opening time"
+      - name: weekend_close_time
+        description: "Weekend closing time"
+      - name: location_tier
+        description: "Grade the business gives the site, for example Flagship, Standard or Express."
+      - name: annual_revenue_target
+        description: "Annual revenue goal"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: capacity
+        description: "Size of the site in capacity_unit: seats, beds, pallets, square metres or desks."
+      - name: capacity_unit
+        description: "Unit of capacity, for example Seats, Beds, Pallets, Square Metres or Desks."
+      - name: legal_entity_id
+        description: "Entity that operates the site."
+      - name: cost_center_id
+        description: "Cost centre the site's costs are charged to. Join dim_cost_center on cost_center_id: dim_cost_center already links to the site, so dim_location does not link back."
+      - name: attributes
+        description: "Client-specific fields with no standard column, as a JSON object of name and value pairs. Read them with attributes:field_name; promote a field to its own column once reports use it."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_vendor
+    description: "History of the vendor: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_vendor."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_vendor')}}}]
+  - name: dim_vendor
+    description: "Vendor/Supplier dimension with SCD2 tracking for procurement analytics. dbt composite model: Type 2 dimension; key vendor_key is a hash of the business key (vendor_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_vendor."
+    config:
+      meta:
+        dq:
+          key: vendor_key
+          required: [vendor_key, vendor_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: vendor_key}
+    columns:
+      - name: vendor_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: vendor_durable_key
+        description: "The same for every version of one vendor."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date (NULL current)"
+      - name: md5_hash
+        description: "Hashdiff for Type-2 attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: vendor_id
+        description: "Business vendor identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "vendor_key <> '-1'"}
+      - name: vendor_name
+        description: "Vendor or supplier name"
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: status
+        description: "Status (Active, Inactive, Onboarding, Suspended)"
+      - name: tax_id
+        description: "Tax identifier"
+      - name: contact_name
+        description: "Primary contact name"
+      - name: contact_email
+        description: "Primary contact email"
+      - name: contact_phone
+        description: "Primary contact phone"
+      - name: address_line_1
+        description: "Street address line 1"
+      - name: address_line_2
+        description: "Street address line 2"
+      - name: city
+        description: "City"
+      - name: state_province
+        description: "State or province"
+      - name: postal_code
+        description: "Postal code"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: payment_terms
+        description: "Payment terms (Net30, Net45, etc.)"
+      - name: lead_time_days
+        description: "Standard lead time in days"
+      - name: min_order_amount
+        description: "Minimum order value"
+      - name: certifications
+        description: "Compliance and certification list"
+      - name: preferred_vendor_flag
+        description: "Preferred supplier flag"
+      - name: risk_rating
+        description: "Operational risk rating (1-10)"
+      - name: vendor_rating
+        description: "Performance rating (1-5)"
+      - name: spend_category
+        description: "Primary spend category (IT, Marketing, Legal, T and E)"
+      - name: record_created_timestamp
+        description: "Row creation timestamp"
+      - name: record_updated_timestamp
+        description: "Row last update timestamp"
+      - name: source_system
+        description: "Originating source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: attributes
+        description: "Client-specific fields with no standard column, as a JSON object of name and value pairs. Read them with attributes:field_name; promote a field to its own column once reports use it."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_weather
+    description: "Weather dimension keyed to location/date for demand forecasting and staffing analytics. dbt composite model: Type 1 dimension; key weather_key is a hash of the business key (weather_date, location_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_weather."
+    config:
+      meta:
+        dq:
+          key: weather_key
+          required: [weather_key, weather_date, location_id]
+          dup_feed: [reference_data, stg_dim_weather]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: weather_key}
+    columns:
+      - name: weather_key
+        description: "Surrogate key for weather entry Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_key
+        description: "FK to DIM_LOCATION for nearest site Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_location'), field: location_key}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: weather_date
+        description: "Calendar date of the weather record"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "weather_key <> '-1'"}
+      - name: location_id
+        description: "Business identifier; part of the key of the weather."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "weather_key <> '-1'"}
+      - name: weather_station_id
+        description: "Weather station identifier"
+      - name: weather_source
+        description: "Weather data source provider"
+      - name: temperature_high_f
+        description: "Daily high temperature (F)"
+      - name: temperature_low_f
+        description: "Daily low temperature (F)"
+      - name: precipitation_in
+        description: "Total precipitation in inches"
+      - name: snowfall_in
+        description: "Snowfall in inches"
+      - name: humidity_avg_pct
+        description: "Average humidity percent"
+      - name: wind_speed_avg_mph
+        description: "Average wind speed in mph"
+      - name: weather_condition
+        description: "Dominant condition (Sunny, Rain, Snow, Storm)"
+      - name: weather_alert_flag
+        description: "True if severe weather alert present"
+      - name: alert_description
+        description: "Description of severe weather alert"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_campaign
+    description: "History of the campaign: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_campaign."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_campaign')}}}]
+  - name: dim_campaign
+    description: "CONFORMED DIMENSION: Campaign master for marketing attribution across all channels and platforms. Used by Marketing (ads, web analytics, email), Sales/CRM (opportunity source), and E-commerce (order attribution). Enables unified campaign ROI analysis and lead-to-cash attribution across domains. dbt composite model: Type 2 dimension; key campaign_key is a hash of the business key (campaign_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_campaign."
+    config:
+      meta:
+        dq:
+          key: campaign_key
+          required: [campaign_key, campaign_id]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: campaign_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: campaign_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: owner_employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (campaign manager) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_employee'), field: employee_key}
+      - name: campaign_durable_key
+        description: "The same for every version of one campaign."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: campaign_id
+        description: "Unique business identifier for campaign"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "campaign_key <> '-1'"}
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_description
+        description: "Detailed campaign description"
+      - name: campaign_type
+        description: "Type (Brand Awareness, Lead Generation, Conversion, Retention, Engagement)"
+      - name: campaign_category
+        description: "Category (Social Media, Search, Display, Email, Content, Events)"
+      - name: campaign_objective
+        description: "Primary objective (Traffic, Leads, Sales, App Installs, Video Views)"
+      - name: start_date
+        description: "Campaign start date"
+      - name: end_date
+        description: "Campaign end date"
+      - name: is_active
+        description: "True if campaign is currently active"
+      - name: is_evergreen
+        description: "True if ongoing/evergreen campaign"
+      - name: total_budget
+        description: "Total campaign budget"
+      - name: budget_currency
+        description: "Budget currency code"
+      - name: target_impressions
+        description: "Target impression goal"
+      - name: target_clicks
+        description: "Target click goal"
+      - name: target_conversions
+        description: "Target conversion goal"
+      - name: target_revenue
+        description: "Target revenue goal"
+      - name: utm_campaign
+        description: "UTM campaign parameter value"
+      - name: utm_source
+        description: "UTM source parameter"
+      - name: utm_medium
+        description: "UTM medium parameter"
+      - name: tracking_code
+        description: "Campaign tracking code"
+      - name: target_audience
+        description: "Target audience description"
+      - name: target_geography
+        description: "JSON array of target countries/regions"
+      - name: target_age_range
+        description: "Target age range"
+      - name: owner_employee_id
+        description: "Business identifier of the employee; used to find `owner_employee_key`."
+      - name: department
+        description: "Responsible department"
+      - name: business_unit
+        description: "Business unit"
+      - name: primary_platform
+        description: "Primary platform (Facebook, Google, LinkedIn, Email, Multi-Channel)"
+      - name: platforms
+        description: "JSON array of all platforms used"
+      - name: is_high_priority
+        description: "High priority campaign flag"
+      - name: campaign_tags
+        description: "JSON array of campaign tags"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Primary source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_currency
+    description: "History of the currency: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_currency."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_currency')}}}]
+  - name: dim_currency
+    description: "CONFORMED DIMENSION: Currency master with historical exchange rates (SCD2). Used across Finance (GL, AR, AP), Orders, Payments, Sales/CRM for multi-currency transaction support and accurate revenue reporting. Exchange rates updated daily for financial consolidation and FX gain/loss calculation. dbt composite model: Type 2 dimension; key currency_key is a hash of the business key (currency_code); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_currency."
+    config:
+      meta:
+        dq:
+          key: currency_key
+          required: [currency_key, currency_code]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: currency_key}
+    columns:
+      - name: currency_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: currency_durable_key
+        description: "The same for every version of one currency."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes (exchange rates)"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "currency_key <> '-1'"}
+      - name: currency_name
+        description: "Full currency name (US Dollar, Euro, British Pound)"
+      - name: currency_symbol
+        description: "Currency symbol ($, €, £, ¥)"
+      - name: decimal_places
+        description: "Decimal places for amounts (2 for most, 0 for JPY, 3 for KWD)"
+      - name: minor_unit_name
+        description: "Minor unit name (cent, pence, sen)"
+      - name: exchange_rate_to_usd
+        description: "Exchange rate to USD (1 USD = X local currency)"
+      - name: exchange_rate_from_usd
+        description: "Exchange rate from USD (1 local currency = X USD)"
+      - name: exchange_rate_source
+        description: "Exchange rate source (ECB, Federal Reserve, Oanda)"
+      - name: exchange_rate_date
+        description: "Date of exchange rate"
+      - name: primary_country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: primary_country_name
+        description: "Primary country name"
+      - name: region
+        description: "Geographic region (North America, Europe, Asia Pacific, etc.)"
+      - name: countries_used
+        description: "JSON array of all countries using this currency"
+      - name: is_active
+        description: "True if currency is currently in active circulation"
+      - name: is_base_currency
+        description: "True if this is the organisation base currency (typically USD)"
+      - name: is_cryptocurrency
+        description: "True if cryptocurrency (BTC, ETH, etc.)"
+      - name: is_freely_convertible
+        description: "True if freely convertible on forex markets"
+      - name: is_pegged
+        description: "True if pegged to another currency"
+      - name: pegged_to_currency_code
+        description: "Currency code this is pegged to"
+      - name: symbol_position
+        description: "Symbol position (Before, After)"
+      - name: thousands_separator
+        description: "Thousands separator (, or .)"
+      - name: decimal_separator
+        description: "Decimal separator (. or ,)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system for exchange rates"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_payment_method
+    description: "CONFORMED DIMENSION: Payment method master for transaction analysis. Used by Payments (FACT_PAYMENT_TRANSACTION) and Orders (FACT_ORDER) for payment method performance, fee optimisation, and fraud analysis. Enables comparison of card networks, digital wallets, and alternative payment methods. dbt composite model: Type 1 dimension; key payment_method_key is a hash of the business key (payment_method_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_payment_method."
+    config:
+      meta:
+        dq:
+          key: payment_method_key
+          required: [payment_method_key, payment_method_id]
+          non_negative: [typical_settlement_days]
+          dup_feed: [reference_data, stg_dim_payment_method]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: payment_method_key}
+    columns:
+      - name: payment_method_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: payment_method_id
+        description: "Business identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "payment_method_key <> '-1'"}
+      - name: payment_method_name
+        description: "Display name (Visa Credit Card, PayPal, Apple Pay, Wire Transfer)"
+      - name: payment_type
+        description: "Payment type (Credit Card, Debit Card, Digital Wallet, Bank Transfer, Cash, Check, BNPL)"
+      - name: payment_category
+        description: "Category (Card, Wallet, Direct, Alternative)"
+      - name: payment_sub_type
+        description: "Sub-type for additional classification"
+      - name: card_network
+        description: "Card network (Visa, Mastercard, American Express, Discover, UnionPay, JCB)"
+      - name: card_type
+        description: "Card type (Credit, Debit, Prepaid, Charge)"
+      - name: card_issuer_type
+        description: "Issuer type (Bank, Fintech, Retail)"
+      - name: wallet_provider
+        description: "Wallet provider (Apple, Google, PayPal, Samsung, Alipay, WeChat)"
+      - name: wallet_type
+        description: "Wallet type (Mobile, Online, Crypto)"
+      - name: is_digital
+        description: "True if digital/online payment method"
+      - name: is_contactless
+        description: "True if supports contactless payment"
+      - name: is_card_present
+        description: "True if card-present transaction type"
+      - name: requires_3d_secure
+        description: "True if 3D Secure authentication required"
+      - name: is_instant
+        description: "True if instant/real-time settlement"
+      - name: typical_settlement_days
+        description: "Typical days to settlement"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: supports_refunds
+        description: "True if refunds supported"
+      - name: supports_recurring
+        description: "True if supports recurring/subscription payments"
+      - name: supports_partial_payments
+        description: "True if partial payments supported"
+      - name: typical_merchant_fee_pct
+        description: "Typical merchant fee percentage"
+      - name: typical_fixed_fee_usd
+        description: "Typical fixed fee in USD"
+      - name: interchange_rate_pct
+        description: "Typical interchange rate"
+      - name: fraud_risk_level
+        description: "Typical fraud risk (Low, Medium, High)"
+      - name: chargeback_risk_level
+        description: "Chargeback risk level"
+      - name: requires_cvv
+        description: "True if CVV required"
+      - name: requires_avs
+        description: "True if Address Verification required"
+      - name: supported_regions
+        description: "JSON array of supported country codes (ISO 3166-1 alpha-3)"
+      - name: primary_region
+        description: "Primary region (North America, Europe, Asia Pacific)"
+      - name: is_global
+        description: "True if globally available"
+      - name: is_active
+        description: "True if currently supported"
+      - name: is_preferred
+        description: "True if preferred/promoted method"
+      - name: activation_date
+        description: "Date method was activated"
+      - name: deactivation_date
+        description: "Date method was deactivated (if applicable)"
+      - name: gateway_provider
+        description: "Payment gateway provider"
+      - name: gateway_method_code
+        description: "Gateway-specific method code"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_date
+    description: "Conformed Date dimension with calendar and fiscal attributes for time-series analysis. dbt composite model: table built by its own SQL."
+    config:
+      meta:
+        dq:
+          key: date_key
+          required: [date_key, full_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+        data_tests: [unique, not_null]
+      - name: day_of_month
+        description: "Day number within month (1-31)"
+      - name: day_of_week
+        description: "ISO day of week (1=Mon … 7=Sun)"
+      - name: day_name
+        description: "Full day name"
+      - name: day_name_short
+        description: "Day abbreviation"
+      - name: day_of_year
+        description: "Day number within year (1-366)"
+      - name: week_of_year
+        description: "ISO week number (1-53)"
+      - name: week_start_date
+        description: "Monday of the ISO week"
+      - name: week_end_date
+        description: "Sunday of the ISO week"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: month_name_short
+        description: "Month abbreviation"
+      - name: month_start_date
+        description: "First day of the month"
+      - name: month_end_date
+        description: "Last day of the month"
+      - name: days_in_month
+        description: "Number of days in the month"
+      - name: quarter_number
+        description: "Quarter number (1-4)"
+      - name: quarter_name
+        description: "Quarter label (Q1-Q4)"
+      - name: quarter_start_date
+        description: "First day of the quarter"
+      - name: quarter_end_date
+        description: "Last day of the quarter"
+      - name: year
+        description: "Calendar year"
+      - name: year_month
+        description: "Year and month in YYYYMM format"
+      - name: year_quarter
+        description: "Year and quarter label (e.g., 2025-Q4)"
+      - name: fiscal_quarter
+        description: "Company fiscal quarter"
+      - name: fiscal_month
+        description: "Company fiscal month"
+      - name: fiscal_week
+        description: "Company fiscal week"
+      - name: is_weekend
+        description: "True if Saturday or Sunday"
+      - name: is_weekday
+        description: "True if Monday-Friday"
+      - name: is_holiday
+        description: "True if public holiday (by configured region)"
+      - name: is_business_day
+        description: "True if business day (weekday and not holiday)"
+      - name: is_current_day
+        description: "True for today"
+      - name: is_current_week
+        description: "True for the current ISO week"
+      - name: is_current_month
+        description: "True for the current calendar month"
+      - name: is_current_quarter
+        description: "True for the current calendar quarter"
+      - name: is_current_year
+        description: "True for the current calendar year"
+      - name: season
+        description: "Season (Spring, Summer, Fall, Winter)"
+      - name: full_date
+        description: "The calendar date the row describes."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+  - name: dim_time
+    description: "Conformed Time-of-day dimension for intraday analysis at minute/second granularity. dbt composite model: table built by its own SQL."
+    config:
+      meta:
+        dq:
+          key: time_key
+          required: [time_key, full_time]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: time_key
+        description: "Surrogate key in HHMMSS format"
+        data_tests: [unique, not_null]
+      - name: full_time
+        description: "Actual time value"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: hour_24
+        description: "Hour of day (0-23)"
+      - name: hour_12
+        description: "Hour on 12-hour clock (1-12)"
+      - name: minute
+        description: "Minute (0-59)"
+      - name: second
+        description: "Second (0-59)"
+      - name: am_pm
+        description: "AM/PM indicator"
+      - name: daypart
+        description: "Operational daypart (Breakfast, Lunch, Dinner, Late Night)"
+      - name: hour_description
+        description: "Human-readable label (e.g., 2:30 PM)"
+      - name: is_peak_hour
+        description: "True if configured peak business hour"
+      - name: is_breakfast_hours
+        description: "True if within breakfast window"
+      - name: is_lunch_hours
+        description: "True if within lunch window"
+      - name: is_dinner_hours
+        description: "True if within dinner window"
+      - name: shift
+        description: "Shift designation (Morning, Afternoon, Evening, Night)"
+
+  - name: fact_exchange_rate
+    description: "Exchange rates by day, currency pair and rate type (spot, closing, average, budget). Reports convert amounts to the reporting currency with it; works with one rate type or several. dbt composite model: Fact; key exchange_rate_key is a hash of the grain (rate_date, from_currency_code, to_currency_code, rate_type); feed INTEGRATED_DB.REFERENCE_DATA.stg_fact_exchange_rate."
+    config:
+      meta:
+        dq:
+          key: exchange_rate_key
+          required: [exchange_rate_key, rate_date, from_currency_code, to_currency_code, rate_type]
+          non_negative: [exchange_rate]
+          freshness: {column: load_timestamp}
+          dup_feed: [reference_data, stg_fact_exchange_rate]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: exchange_rate_key
+        description: "Key of the exchange rate: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: from_currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_currency'), field: currency_key}
+      - name: to_currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_currency'), field: currency_key}
+      - name: rate_date
+        description: "Date the rate applies to."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: from_currency_code
+        description: "Currency converted from (ISO 4217 code)."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: to_currency_code
+        description: "Currency converted to (ISO 4217 code)."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: rate_type
+        description: "Spot, Closing (period end, for balances), Average (period average, for income and expense), Budget or Historical. Send whichever the source has."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: exchange_rate
+        description: "Units of the to-currency for one unit of the from-currency."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: rate_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: rate_source
+        description: "Who published the rate: a central bank, the ERP or a market data provider."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: dim_source_id
+    description: "Every ID another system uses for a standard record (a web shop customer, a payment customer, a help desk user). Join entity_durable_key to the durable key of the dimension the entity names, in place of a column per vendor. dbt composite model: Type 1 dimension; key source_id_key is a hash of the business key (entity, source_system, source_id_type, source_id); feed INTEGRATED_DB.REFERENCE_DATA.stg_dim_source_id."
+    config:
+      meta:
+        dq:
+          key: source_id_key
+          required: [source_id_key, entity, source_system, source_id_type, source_id, entity_id]
+          not_future: [first_seen_timestamp]
+          dup_feed: [reference_data, stg_dim_source_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: source_id_key}
+    columns:
+      - name: source_id_key
+        description: "Key of the source id: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: entity
+        description: "Standard record the ID belongs to: customer, product, location, vendor, employee, gl_account or another dimension's name without dim_."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "source_id_key <> '-1'"}
+      - name: source_system
+        description: "System the row came from (for example NetSuite, SAP, Dynamics 365, Xero, QuickBooks, Sage)."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "source_id_key <> '-1'"}
+      - name: source_id_type
+        description: "What the ID identifies in that system, for example customer, product or variant; repeat the entity when the system has only one kind."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "source_id_key <> '-1'"}
+      - name: source_id
+        description: "The ID in that system."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "source_id_key <> '-1'"}
+      - name: entity_id
+        description: "The standard business ID of the record (for example the customer_id the customer feed uses)."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "source_id_key <> '-1'"}
+      - name: first_seen_timestamp
+        description: "When the ID was first linked to the record."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_primary
+        description: "True for the ID the source system treats as the main one for the record."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: ods_promotion
+    description: "History of the promotion: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_promotion."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_promotion')}}}]
+  - name: dim_promotion
+    description: "Promotion dimension with SCD2 tracking for campaigns, coupons, bundles, and sales incentives. dbt composite model: Type 2 dimension; key promotion_key is a hash of the business key (promotion_id); feed INTEGRATED_DB.MARKETING.stg_dim_promotion."
+    config:
+      meta:
+        dq:
+          key: promotion_key
+          required: [promotion_key, promotion_id]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: promotion_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: promotion_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: channel_key
+        description: "FK to REFERENCE_DATA.DIM_CHANNEL when channel-specific Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_channel'), field: channel_key}
+      - name: promotion_durable_key
+        description: "The same for every version of one promotion."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when the row is the current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff (hex) of Type-2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: promotion_id
+        description: "Business identifier from source system"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "promotion_key <> '-1'"}
+      - name: promotion_name
+        description: "Promotion display name"
+      - name: promotion_description
+        description: "Long-form description of the promotion"
+      - name: promotion_type
+        description: "Type (Coupon, BOGO, Bundle, Loyalty, Seasonal)"
+      - name: promotion_category
+        description: "Category for reporting (Acquisition, Retention, Winback)"
+      - name: promotion_subtype
+        description: "Subtype (Percent Off, Dollars Off, Free Item, Combo)"
+      - name: start_date
+        description: "Start date the promotion is valid"
+      - name: end_date
+        description: "End date the promotion is valid"
+      - name: promotion_status
+        description: "Status (Planned, Active, Paused, Retired)"
+      - name: stacking_allowed
+        description: "Whether the promotion can stack with others"
+      - name: max_uses_per_customer
+        description: "Maximum redemption count per customer"
+      - name: max_global_uses
+        description: "Maximum global redemption count"
+      - name: minimum_order_amount
+        description: "Minimum order total required to apply promotion"
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: data_quality_score
+        description: "Optional promotion data quality score"
+      - name: created_by
+        description: "Creating user or process"
+      - name: updated_by
+        description: "Updating user or process"
+      - name: record_created_timestamp
+        description: "Row creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system at time of load"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: ods_legal_entity
+    description: "History of the legal entity: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_legal_entity."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_legal_entity')}}}]
+
+  - name: dim_legal_entity
+    description: "Legal entities (companies, subsidiaries, branches and elimination entities) that keep their own books, with their functional currency and place in the group for consolidation. dbt composite model: Type 2 dimension; key legal_entity_key is a hash of the business key (legal_entity_id); feed INTEGRATED_DB.FINANCE.stg_dim_legal_entity."
+    config:
+      meta:
+        dq:
+          key: legal_entity_key
+          required: [legal_entity_key, legal_entity_id]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [finance, stg_dim_legal_entity]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: legal_entity_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: functional_currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_currency'), field: currency_key}
+      - name: legal_entity_id
+        description: "Business identifier of the company, subsidiary or branch that keeps its own books."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "legal_entity_key <> '-1'"}
+      - name: parent_legal_entity_key
+        description: "Durable key of the parent or manager record in this same dimension."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_legal_entity'), field: legal_entity_durable_key}
+              config: {severity: warn, where: "parent_legal_entity_key <> '-1'"}
+      - name: legal_entity_durable_key
+        description: "The same for every version of one legal entity."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True for the version in force now."
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: legal_entity_code
+        description: "Short code of the entity in the ERP (company code)."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: registered_name
+        description: "Name as registered with the authorities."
+      - name: entity_type
+        description: "Company, Subsidiary, Branch, Partnership, Joint Venture or Elimination."
+      - name: parent_legal_entity_id
+        description: "Entity that owns this one; empty for the top of the group."
+      - name: country_code
+        description: "Country of registration (ISO 3166-1 alpha-2)."
+      - name: functional_currency_code
+        description: "Currency the entity keeps its books in."
+      - name: consolidation_method
+        description: "Full, Proportional, Equity or None."
+      - name: ownership_pct
+        description: "Share of the entity the parent owns, 0 to 100."
+      - name: is_elimination_entity
+        description: "True for an entity that only holds consolidation eliminations."
+      - name: fiscal_year_start_month
+        description: "Month the entity's fiscal year starts, 1 to 12."
+      - name: tax_registration_number
+        description: "VAT, GST or other tax registration number."
+      - name: company_registration_number
+        description: "Company registration number."
+      - name: is_active
+        description: "True while the entity trades."
+      - name: start_date
+        description: "Date the entity started."
+      - name: end_date
+        description: "Date the entity closed or was sold; empty while active."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_fx_rate_daily
+    description: "One exchange rate per day, currency pair and rate type, carried forward over days with no rate and given both ways round. dbt composite model: Fact; key fx_rate_key is a hash of the grain (rate_date, from_currency_code, to_currency_code, rate_type)."
+    config:
+      meta:
+        dq:
+          key: fx_rate_key
+          required: [fx_rate_key, rate_date, from_currency_code, to_currency_code, rate_type]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_rows:
+          config: {severity: warn}
+    columns:
+      - name: fx_rate_key
+        description: "Key of the row: one per day, currency pair and rate type."
+        data_tests: [unique, not_null]
+      - name: rate_date
+        description: "Day the rate applies to."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: rate_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+              config: {severity: warn}
+      - name: from_currency_code
+        description: "Currency converted from."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: to_currency_code
+        description: "Currency converted to."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: rate_type
+        description: "Average for income and expense, Closing for balances."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: exchange_rate
+        description: "Units of the to-currency for one unit of the from-currency."
+      - name: rate_published_date
+        description: "Day the rate was loaded for."
+      - name: days_carried_forward
+        description: "Days since that rate was loaded; 0 on the day itself."
+      - name: is_inverted
+        description: "True when the rate is 1 over a rate loaded the other way."
+  - name: stg_org_unit
+    description: "Cleaned feed of the organisation unit, with the key and change hash the history table needs."
+  - name: ods_org_unit
+    description: "History of the organisation unit: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_org_unit')}}}]
+  - name: dim_org_unit
+    description: "Organisation unit dimension: one row per version of each organisation unit, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: org_unit_key}
+    config:
+      meta:
+        dq:
+          key: org_unit_key
+          required: [org_unit_key, org_unit_id]
+    columns:
+      - name: org_unit_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: org_unit_durable_key
+        description: "The same for every version of one organisation unit."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: business_unit_key
+        description: "FK to DIM_BUSINESS_UNIT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_business_unit'), field: business_unit_key}
+      - name: parent_org_unit_key
+        description: "Durable key of the unit this one sits in; -1 at the top."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_org_unit'), field: org_unit_durable_key}
+              config: {severity: warn, where: "parent_org_unit_key <> '-1'"}
+      - name: org_unit_id
+        description: "Business identifier; part of the key of the org unit."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "org_unit_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: business_unit_id
+        description: "Business identifier of the business unit; used to find `business_unit_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_target
+    description: "One row per target: a measure, a unit of the organisation and a period."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: target_key
+          required: [target_key, target_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [reference_data, stg_fact_target]
+    columns:
+      - name: target_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: org_unit_key
+        description: "FK to DIM_ORG_UNIT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_org_unit'), field: org_unit_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY for money targets; -1 otherwise."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_currency'), field: currency_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+              config: {severity: warn}
+      - name: period_end_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: target_id
+        description: "Business identifier; part of the key of the target."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: org_unit_id
+        description: "Business identifier of the org unit; used to find `org_unit_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

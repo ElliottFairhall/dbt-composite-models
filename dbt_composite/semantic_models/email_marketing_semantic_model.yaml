@@ -1,0 +1,97 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: email_marketing_semantic_model
+description: "Email campaign performance and list growth."
+tables:
+- name: campaign_days
+  description: "Totals per campaign and send date."
+  base_table:
+    database: MODELS_DB
+    schema: EMAIL_MARKETING
+    table: FACT_EMAIL_CAMPAIGN_DAILY
+  primary_key:
+    columns:
+    - EMAIL_CAMPAIGN_DAILY_KEY
+  time_dimensions:
+  - name: send_date
+    expr: SEND_DATE
+    data_type: DATE
+  dimensions:
+  - name: campaign_key
+    expr: CAMPAIGN_KEY
+    data_type: VARCHAR
+  - name: campaign_id
+    expr: CAMPAIGN_ID
+    data_type: VARCHAR
+  facts:
+  - name: sends
+    expr: SENDS
+    data_type: NUMBER
+  - name: deliveries
+    expr: DELIVERIES
+    data_type: NUMBER
+  - name: unique_opens
+    expr: UNIQUE_OPENS
+    data_type: NUMBER
+  - name: unique_clicks
+    expr: UNIQUE_CLICKS
+    data_type: NUMBER
+  - name: unsubscribes
+    expr: UNSUBSCRIBES
+    data_type: NUMBER
+  - name: bounces
+    expr: BOUNCES
+    data_type: NUMBER
+  - name: conversions
+    expr: CONVERSIONS
+    data_type: NUMBER
+  - name: revenue_attributed
+    expr: REVENUE_ATTRIBUTED
+    data_type: NUMBER
+  metrics:
+  - name: open_rate
+    expr: SUM(unique_opens) / NULLIF(SUM(deliveries), 0)
+    description: "Unique opens over delivered."
+  - name: click_rate
+    expr: SUM(unique_clicks) / NULLIF(SUM(deliveries), 0)
+    description: "Unique clicks over delivered."
+  - name: unsubscribe_rate
+    expr: SUM(unsubscribes) / NULLIF(SUM(deliveries), 0)
+    description: "Unsubscribes over delivered."
+  - name: revenue_per_email
+    expr: SUM(revenue_attributed) / NULLIF(SUM(deliveries), 0)
+    description: "Attributed revenue per delivered email."
+- name: list_days
+  description: "Daily subscriber counts per list."
+  base_table:
+    database: MODELS_DB
+    schema: EMAIL_MARKETING
+    table: FACT_LIST_SNAPSHOT_DAILY
+  primary_key:
+    columns:
+    - LIST_SNAPSHOT_KEY
+  time_dimensions:
+  - name: snapshot_date
+    expr: SNAPSHOT_DATE
+    data_type: DATE
+  dimensions:
+  - name: list_key
+    expr: LIST_KEY
+    data_type: VARCHAR
+  facts:
+  - name: total_subscribers
+    expr: TOTAL_SUBSCRIBERS
+    data_type: NUMBER
+  - name: new_subscribers
+    expr: NEW_SUBSCRIBERS
+    data_type: NUMBER
+  - name: unsubscribes
+    expr: UNSUBSCRIBES
+    data_type: NUMBER
+  - name: net_subscriber_change
+    expr: NET_SUBSCRIBER_CHANGE
+    data_type: NUMBER
+  metrics:
+  - name: list_growth
+    expr: SUM(net_subscriber_change)
+    description: "Net change in subscribers."

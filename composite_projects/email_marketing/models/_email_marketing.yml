@@ -1,0 +1,442 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_email_campaign
+    description: "History of the email campaign: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_email_campaign."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_email_campaign')}}}]
+  - name: dim_email_campaign
+    description: "Email campaign dimension with SCD2. Tracks email-platform-specific campaign attributes. Complementary to REFERENCE_DATA.DIM_CAMPAIGN (generic multi-channel). Grain: one row per campaign version per source platform. dbt composite model: Type 2 dimension; key campaign_key is a hash of the business key (campaign_id, source_system); feed INTEGRATED_DB.EMAIL_MARKETING.stg_dim_email_campaign."
+    config:
+      meta:
+        dq:
+          key: campaign_key
+          required: [campaign_key, campaign_id, source_system]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: campaign_key}
+    columns:
+      - name: campaign_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_durable_key
+        description: "The same for every version of one campaign."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True for the active version"
+      - name: effective_from_date
+        description: "Date this version became active"
+      - name: effective_to_date
+        description: "Date this version was superseded (NULL = current)"
+      - name: md5_hash
+        description: "MD5 of tracked attributes: CAMPAIGN_NAME, CAMPAIGN_TYPE, STATUS, FROM_EMAIL"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: campaign_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "campaign_key <> '-1'"}
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_type
+        description: "regular | automated | ab_test | rss | plaintext"
+      - name: send_date
+        description: "Scheduled or actual send date (NULL for automations)"
+      - name: from_email
+        description: "Sender email address"
+      - name: from_name
+        description: "Sender display name"
+      - name: status
+        description: "draft | scheduled | sending | sent | paused | cancelled | archived"
+      - name: template_id
+        description: "Email template identifier"
+      - name: template_name
+        description: "Email template name"
+      - name: list_id
+        description: "Primary list or audience ID"
+      - name: is_ab_test
+        description: "True if A/B or multivariate test"
+      - name: total_send_count
+        description: "Total recipients targeted"
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "campaign_key <> '-1'"}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_email_flow
+    description: "History of the email flow: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_email_flow."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_email_flow')}}}]
+  - name: dim_email_flow
+    description: "Email automation flow dimension with SCD2. Tracks flow configuration changes over time. Unique to EMAIL_MARKETING domain — no equivalent in MARKETING schema. dbt composite model: Type 2 dimension; key flow_key is a hash of the business key (flow_id, source_system); feed INTEGRATED_DB.EMAIL_MARKETING.stg_dim_email_flow."
+    config:
+      meta:
+        dq:
+          key: flow_key
+          required: [flow_key, flow_id, source_system]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: flow_key}
+    columns:
+      - name: flow_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: flow_durable_key
+        description: "The same for every version of one flow."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True for the active version"
+      - name: effective_from_date
+        description: "Date this version became active"
+      - name: effective_to_date
+        description: "Date this version was superseded (NULL = current)"
+      - name: md5_hash
+        description: "MD5 of tracked attributes: FLOW_NAME, STATUS, TRIGGER_TYPE"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: flow_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "flow_key <> '-1'"}
+      - name: flow_name
+        description: "Automation flow or sequence name"
+      - name: trigger_type
+        description: "Trigger: signup | purchase | abandoned_cart | date | segment | custom"
+      - name: status
+        description: "active | draft | paused | archived"
+      - name: flow_category
+        description: "welcome | nurture | re-engagement | transactional | winback"
+      - name: created_date
+        description: "Flow creation date"
+      - name: step_count
+        description: "Number of steps/messages in the flow"
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "flow_key <> '-1'"}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_email_list
+    description: "Email list and audience dimension (SCD1 — current state only). Tracks mailing list configuration. Snapshot history is captured in FACT_LIST_SNAPSHOT_DAILY. Unique to EMAIL_MARKETING domain. dbt composite model: Type 1 dimension; key list_key is a hash of the business key (list_id, source_system); feed INTEGRATED_DB.EMAIL_MARKETING.stg_dim_email_list."
+    config:
+      meta:
+        dq:
+          key: list_key
+          required: [list_key, list_id, source_system]
+          non_negative: [subscriber_count]
+          dup_feed: [email_marketing, stg_dim_email_list]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: list_key}
+    columns:
+      - name: list_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: is_active
+        description: "True if list is currently active"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: list_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "list_key <> '-1'"}
+      - name: list_name
+        description: "Mailing list or audience name"
+      - name: list_type
+        description: "list | segment | tag | audience | contact_group"
+      - name: subscriber_count
+        description: "Current total subscriber count (updated at each load)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: created_date
+        description: "List creation date"
+      - name: is_double_opt_in
+        description: "True if double opt-in is required"
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "list_key <> '-1'"}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_email_campaign_daily
+    description: "Daily campaign-level email performance fact (aggregate from message-recipient events). Grain: one row per campaign per send date per source platform. Avoids duplication with MARKETING.FACT_EMAIL_SEND (per-recipient grain). Mutable — platforms re-state metrics. dbt composite model: table built by its own SQL."
+    config:
+      meta:
+        dq:
+          key: email_campaign_daily_key
+          required: [email_campaign_daily_key, campaign_id, send_date]
+          non_negative: [sends, deliveries, opens, unique_opens, clicks, unique_clicks, unsubscribes, bounces, hard_bounces,
+            spam_complaints, conversions]
+          ordered:
+          - [deliveries, sends]
+          - [unique_opens, deliveries]
+          - [unique_opens, opens]
+          - [unique_clicks, clicks]
+          - [hard_bounces, bounces]
+          - [bounces, sends]
+          freshness: {column: load_timestamp}
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "deliveries <= sends"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "unique_opens <= deliveries"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "hard_bounces <= bounces"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "bounces <= sends"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "unique_opens <= opens"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "unique_clicks <= clicks"}
+          config: {severity: warn}
+    columns:
+      - name: email_campaign_daily_key
+        description: "Surrogate primary key"
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "FK to EMAIL_MARKETING.DIM_EMAIL_CAMPAIGN"
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_email_campaign'), field: campaign_key}
+              config: {where: "campaign_key <> '-1'"}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: open_rate
+        description: "Unique opens / Deliveries"
+      - name: click_rate
+        description: "Unique clicks / Deliveries"
+      - name: click_to_open_rate
+        description: "Unique clicks / Unique opens"
+      - name: unsubscribe_rate
+        description: "Unsubscribes / Deliveries"
+      - name: bounce_rate
+        description: "Bounces / Sends"
+      - name: spam_rate
+        description: "Spam complaints / Deliveries"
+      - name: revenue_per_email
+        description: "Revenue attributed / Deliveries"
+      - name: campaign_id
+        description: "Business identifier of the email campaign."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: send_date
+        description: "Date the messages were sent."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: sends
+        description: "Messages sent, counting one per message and recipient."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: deliveries
+        description: "Messages delivered."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: opens
+        description: "Messages opened. The feed carries one flag per message, so repeat opens are not counted."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unique_opens
+        description: "Messages opened at least once; the same figure as opens."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: clicks
+        description: "Messages clicked. The feed carries one flag per message, so repeat clicks are not counted."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unique_clicks
+        description: "Messages clicked at least once; the same figure as clicks."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unsubscribes
+        description: "Messages whose recipient unsubscribed."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bounces
+        description: "Messages that bounced."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: hard_bounces
+        description: "Messages that bounced permanently."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: spam_complaints
+        description: "Messages reported as spam."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversions
+        description: "Messages with an order attributed to them."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+  - name: fact_list_snapshot_daily
+    description: "Daily list health snapshot fact. Grain: one row per list per day per source platform. Tracks list growth, churn, and hygiene over time. Unique to EMAIL_MARKETING domain — no equivalent in MARKETING schema. dbt composite model: Fact; key list_snapshot_key is a hash of the grain (list_id, snapshot_date, source_system); feed INTEGRATED_DB.EMAIL_MARKETING.stg_fact_list_snapshot."
+    config:
+      meta:
+        dq:
+          key: list_snapshot_key
+          required: [list_snapshot_key, list_id, snapshot_date, source_system]
+          non_negative: [total_subscribers, new_subscribers, unsubscribes, bounces, spam_complaints, cleaned_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [email_marketing, stg_fact_list_snapshot]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: list_snapshot_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: list_key
+        description: "FK to EMAIL_MARKETING.DIM_EMAIL_LIST Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_email_list'), field: list_key}
+              config: {where: "list_key <> '-1'"}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: net_subscriber_change
+        description: "NEW_SUBSCRIBERS - UNSUBSCRIBES - BOUNCES - CLEANED_COUNT"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: snapshot_date
+        description: "Snapshot date (natural key component)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: list_id
+        description: "Natural key (retained for deduplication)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: total_subscribers
+        description: "Total subscriber count at end of day"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: new_subscribers
+        description: "New subscribers gained since previous snapshot"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unsubscribes
+        description: "Unsubscribes since previous snapshot"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bounces
+        description: "Hard bounces removed since previous snapshot"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: spam_complaints
+        description: "Spam complaints since previous snapshot"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: cleaned_count
+        description: "Cleaned/suppressed addresses since previous snapshot"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Origin platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

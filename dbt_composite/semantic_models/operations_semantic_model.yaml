@@ -1,0 +1,262 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: operations_semantic_model
+description: "ERP operations: shipments and on-time-in-full, three-way match, procure-to-pay and order-to-cash cycle times, and monthly stock balances."
+tables:
+- name: shipments
+  description: "Shipment lines with delivery against the promised date."
+  base_table:
+    database: MODELS_DB
+    schema: ORDERS
+    table: FACT_SHIPMENT
+  primary_key:
+    columns:
+    - SHIPMENT_KEY
+  time_dimensions:
+  - name: ship_date
+    expr: SHIP_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: carrier_name
+    expr: CARRIER_NAME
+    data_type: VARCHAR
+  - name: service_level
+    expr: SERVICE_LEVEL
+    data_type: VARCHAR
+  - name: location_key
+    expr: LOCATION_KEY
+    data_type: VARCHAR
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: product_key
+    expr: PRODUCT_KEY
+    data_type: VARCHAR
+  - name: shipment_status
+    expr: SHIPMENT_STATUS
+    data_type: VARCHAR
+  - name: is_on_time
+    expr: IS_ON_TIME
+    data_type: BOOLEAN
+  - name: is_in_full
+    expr: IS_IN_FULL
+    data_type: BOOLEAN
+  - name: is_otif
+    expr: IS_OTIF
+    data_type: BOOLEAN
+  facts:
+  - name: quantity_shipped
+    expr: QUANTITY_SHIPPED
+    data_type: NUMBER
+  - name: quantity_delivered
+    expr: QUANTITY_DELIVERED
+    data_type: NUMBER
+  - name: quantity_damaged
+    expr: QUANTITY_DAMAGED
+    data_type: NUMBER
+  - name: freight_cost
+    expr: FREIGHT_COST
+    data_type: NUMBER
+  - name: transit_days
+    expr: TRANSIT_DAYS
+    data_type: NUMBER
+  - name: days_late
+    expr: DAYS_LATE
+    data_type: NUMBER
+  metrics:
+  - name: otif_rate
+    expr: AVG(CASE WHEN is_otif THEN 1 ELSE 0 END)
+    description: "Share of delivered lines on time and in full."
+    synonyms:
+    - on_time_in_full
+  - name: on_time_rate
+    expr: AVG(CASE WHEN is_on_time THEN 1 ELSE 0 END)
+    description: "Share of delivered lines on or before the promised date."
+  - name: in_full_rate
+    expr: AVG(CASE WHEN is_in_full THEN 1 ELSE 0 END)
+    description: "Share of delivered lines with the full quantity in good condition."
+  - name: average_transit_days
+    expr: AVG(transit_days)
+    description: "Days from shipping to delivery."
+  - name: freight_cost_per_unit
+    expr: SUM(freight_cost) / NULLIF(SUM(quantity_shipped), 0)
+    description: "Carriage cost per unit shipped."
+- name: purchase_order_match
+  description: "Three-way match per purchase order line."
+  base_table:
+    database: MODELS_DB
+    schema: SUPPLY_CHAIN
+    table: FACT_PURCHASE_ORDER_MATCH
+  primary_key:
+    columns:
+    - PURCHASE_ORDER_MATCH_KEY
+  dimensions:
+  - name: purchase_order_id
+    expr: PURCHASE_ORDER_ID
+    data_type: VARCHAR
+  - name: vendor_key
+    expr: VENDOR_KEY
+    data_type: VARCHAR
+  - name: match_status
+    expr: MATCH_STATUS
+    data_type: VARCHAR
+    sample_values:
+    - "Matched"
+    - "Price variance"
+    - "Quantity variance"
+    - "Open"
+  facts:
+  - name: ordered_amount
+    expr: ORDERED_AMOUNT
+    data_type: NUMBER
+  - name: billed_amount
+    expr: BILLED_AMOUNT
+    data_type: NUMBER
+  - name: price_variance_amount
+    expr: PRICE_VARIANCE_AMOUNT
+    data_type: NUMBER
+  - name: quantity_variance
+    expr: QUANTITY_VARIANCE
+    data_type: NUMBER
+  metrics:
+  - name: match_rate
+    expr: AVG(CASE WHEN match_status = 'Matched' THEN 1 ELSE 0 END)
+    description: "Share of PO lines fully matched."
+  - name: price_variance_total
+    expr: SUM(price_variance_amount)
+    description: "Billed above (positive) or below the order price."
+- name: procure_to_pay
+  description: "Procure-to-pay cycle per purchase order."
+  base_table:
+    database: MODELS_DB
+    schema: SUPPLY_CHAIN
+    table: FACT_PROCURE_TO_PAY_CYCLE
+  primary_key:
+    columns:
+    - PROCURE_TO_PAY_KEY
+  time_dimensions:
+  - name: order_date
+    expr: ORDER_DATE
+    data_type: DATE
+  dimensions:
+  - name: purchase_order_id
+    expr: PURCHASE_ORDER_ID
+    data_type: VARCHAR
+  - name: vendor_key
+    expr: VENDOR_KEY
+    data_type: VARCHAR
+  - name: is_billed_before_receipt
+    expr: IS_BILLED_BEFORE_RECEIPT
+    data_type: BOOLEAN
+  facts:
+  - name: days_order_to_receipt
+    expr: DAYS_ORDER_TO_RECEIPT
+    data_type: NUMBER
+  - name: days_receipt_to_bill
+    expr: DAYS_RECEIPT_TO_BILL
+    data_type: NUMBER
+  - name: days_bill_to_payment
+    expr: DAYS_BILL_TO_PAYMENT
+    data_type: NUMBER
+  - name: days_order_to_payment
+    expr: DAYS_ORDER_TO_PAYMENT
+    data_type: NUMBER
+  metrics:
+  - name: average_procure_to_pay_days
+    expr: AVG(days_order_to_payment)
+    description: "Average days from purchase order to payment."
+- name: order_to_cash
+  description: "Order-to-cash cycle per order."
+  base_table:
+    database: MODELS_DB
+    schema: ORDERS
+    table: FACT_ORDER_TO_CASH_CYCLE
+  primary_key:
+    columns:
+    - ORDER_TO_CASH_KEY
+  time_dimensions:
+  - name: order_date
+    expr: ORDER_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: order_id
+    expr: ORDER_ID
+    data_type: VARCHAR
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: is_fully_collected
+    expr: IS_FULLY_COLLECTED
+    data_type: BOOLEAN
+  facts:
+  - name: order_amount
+    expr: ORDER_AMOUNT
+    data_type: NUMBER
+  - name: collected_amount
+    expr: COLLECTED_AMOUNT
+    data_type: NUMBER
+  - name: days_order_to_ship
+    expr: DAYS_ORDER_TO_SHIP
+    data_type: NUMBER
+  - name: days_invoice_to_cash
+    expr: DAYS_INVOICE_TO_CASH
+    data_type: NUMBER
+  - name: days_order_to_cash
+    expr: DAYS_ORDER_TO_CASH
+    data_type: NUMBER
+  metrics:
+  - name: average_order_to_cash_days
+    expr: AVG(days_order_to_cash)
+    description: "Average days from order to last receipt."
+- name: inventory_balances
+  description: "Stock balance per product, site and month."
+  base_table:
+    database: MODELS_DB
+    schema: SUPPLY_CHAIN
+    table: FACT_INVENTORY_BALANCE_MONTHLY
+  primary_key:
+    columns:
+    - INVENTORY_BALANCE_KEY
+  time_dimensions:
+  - name: month
+    expr: MONTH_START_DATE
+    data_type: DATE
+  dimensions:
+  - name: product_key
+    expr: PRODUCT_KEY
+    data_type: VARCHAR
+  - name: location_key
+    expr: LOCATION_KEY
+    data_type: VARCHAR
+  - name: legal_entity_key
+    expr: LEGAL_ENTITY_KEY
+    data_type: VARCHAR
+  facts:
+  - name: closing_quantity
+    expr: CLOSING_QUANTITY
+    data_type: NUMBER
+  - name: closing_value
+    expr: CLOSING_VALUE
+    data_type: NUMBER
+  - name: opening_value
+    expr: OPENING_VALUE
+    data_type: NUMBER
+  - name: cost_of_sales_value
+    expr: COST_OF_SALES_VALUE
+    data_type: NUMBER
+  - name: shrinkage_value
+    expr: SHRINKAGE_VALUE
+    data_type: NUMBER
+  metrics:
+  - name: stock_value
+    expr: SUM(closing_value)
+    description: "Stock value at month end; do not add across months."
+  - name: cost_of_sales
+    expr: SUM(cost_of_sales_value)
+    description: "Cost of stock sold."
+  - name: shrinkage
+    expr: SUM(shrinkage_value)
+    description: "Value written off or lost in counts."
+  - name: stock_turn
+    expr: SUM(cost_of_sales_value) / NULLIF((SUM(opening_value) + SUM(closing_value)) / 2, 0)
+    description: "Cost of sales over average stock value, for the months chosen."

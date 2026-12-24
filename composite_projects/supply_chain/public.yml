@@ -1,0 +1,6 @@
+models:
+- fact_demand_forecast
+- fact_inventory_transaction
+- fact_purchase_order
+- fact_receiving
+- fact_vendor_performance_monthly

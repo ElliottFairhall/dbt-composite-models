@@ -1,0 +1,145 @@
+version: 2
+
+models:
+
+  - name: dt_mrr_movement_daily
+    description: "Daily movement in monthly recurring revenue (MRR) by movement type, plan, billing interval and currency, with a running total. Grain: one row per movement_date, movement_type, plan_name, billing_interval, currency. Dynamic table in the reporting project; reads dim_date, dim_subscription_plan, fact_subscription_mrr_movement, dim_subscription."
+    columns:
+      - name: movement_date
+        description: "Movement date."
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: movement_type
+        description: "MRR movement classification: new | expansion | contraction | churn | reactivation | other"
+      - name: plan_name
+        description: "Human-readable plan name"
+      - name: billing_interval
+        description: "Billing frequency: month | year | week"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: subscription_count
+        description: "Subscription count."
+      - name: net_mrr_change
+        description: "Net mrr change."
+      - name: positive_mrr
+        description: "Positive mrr."
+      - name: negative_mrr
+        description: "Negative mrr."
+      - name: net_mrr_change_usd
+        description: "Net mrr change usd."
+      - name: positive_mrr_usd
+        description: "Positive mrr usd."
+      - name: negative_mrr_usd
+        description: "Negative mrr usd."
+      - name: cumulative_mrr_change
+        description: "Running total of the net monthly recurring revenue change for the same currency and movement type, in date order."
+      - name: cumulative_net_mrr_usd
+        description: "Running total of the net monthly recurring revenue change in US dollars across every movement up to and including this date."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_subscription_health
+    description: "One row per subscription with its plan, status, recurring revenue, billing period, trial and cancellation dates. Grain: one row per subscription_key. Dynamic table in the reporting project; reads dim_subscription_plan, dim_subscription."
+    columns:
+      - name: subscription_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: subscription_id
+        description: "Natural key from source platform"
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: customer_id
+        description: "Customer business ID (denormalised)"
+      - name: plan_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: plan_id
+        description: "Natural key from source platform"
+      - name: plan_name
+        description: "Plan name, or 'Unknown plan' when empty."
+      - name: billing_interval
+        description: "Billing frequency: month | year | week"
+      - name: status
+        description: "Subscription status: active | trialing | past_due | canceled | paused | unpaid"
+      - name: mrr
+        description: "Monthly recurring revenue at this version"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: mrr_usd
+        description: "Mrr multiplied by given by the fx_rate macro."
+      - name: current_period_start
+        description: "Start of current billing period"
+      - name: current_period_end
+        description: "End of current billing period"
+      - name: trial_start
+        description: "Trial period start timestamp"
+      - name: trial_end
+        description: "Trial period end timestamp"
+      - name: cancel_at
+        description: "Scheduled cancellation timestamp"
+      - name: canceled_at
+        description: "Actual cancellation timestamp"
+      - name: cancel_at_period_end
+        description: "Whether subscription cancels at end of current period"
+      - name: collection_method
+        description: "Payment collection method: charge_automatically | send_invoice"
+      - name: status_since_date
+        description: "Changed date, or record created at / effective from date when empty."
+      - name: days_in_current_status
+        description: "Number of days from changed date, or record created at / effective from date when empty to today's date."
+      - name: days_past_period_end
+        description: "Number of days from current period end to today's date."
+      - name: is_trial_expired
+        description: "None, or when empty."
+      - name: churn_risk
+        description: "'high' when the subscription is past due by more than 7 days after its period end; 'medium' when it is past due, set to cancel at the end of the period, or its trial has ended; otherwise 'low'."
+      - name: source_system
+        description: "Origin platform identifier"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_subscription_cohort_retention
+    description: "Retention of subscription cohorts by start month: subscriptions and recurring revenue still active after each number of months. Grain: one row per cohort_month, currency, period_number. View in the reporting project; reads dim_date."
+    columns:
+      - name: cohort_month
+        description: "Cohort month."
+      - name: currency
+        description: "Currency."
+      - name: period_number
+        description: "Period number."
+      - name: cohort_size
+        description: "Cohort size."
+      - name: retained_subscriptions
+        description: "Retained subscriptions."
+      - name: retention_rate
+        description: "Retained subscriptions divided by cohort size (empty when that is zero)."
+      - name: retention_rate_pct
+        description: "Retained subscriptions divided by cohort size (empty when that is zero) multiplied by 100, rounded."
+      - name: cohort_mrr
+        description: "Cohort mrr."
+      - name: retained_mrr
+        description: "Retained mrr."
+      - name: mrr_retention_rate
+        description: "Retained mrr divided by cohort mrr (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_usage_monthly
+    description: "Metered usage by month, metric and currency: subscriptions using it, quantity and amount. Grain: one row per month_start_date, metric_name, currency_code. Dynamic table in the reporting project; reads fact_usage_record."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of usage date."
+      - name: metric_name
+        description: "Metric name."
+      - name: currency_code
+        description: "Currency."
+      - name: subscription_count
+        description: "Number of distinct subscription key."
+      - name: usage_quantity
+        description: "Total usage quantity."
+      - name: usage_amount
+        description: "Total usage amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

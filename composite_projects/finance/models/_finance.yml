@@ -1,0 +1,2511 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_gl_account
+    description: "History of the gl account: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_gl_account."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_gl_account')}}}]
+  - name: dim_gl_account
+    description: "General Ledger chart of accounts dimension with hierarchical structure. Defines account types, classifications, and financial statement mapping for GL transaction analysis. Integrates with the accounting system. dbt composite model: Type 2 dimension; key gl_account_key is a hash of the business key (account_number); feed INTEGRATED_DB.FINANCE.stg_dim_gl_account."
+    config:
+      meta:
+        dq:
+          key: gl_account_key
+          required: [gl_account_key, account_number]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: gl_account_key}
+    columns:
+      - name: gl_account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: parent_account_key
+        description: "Durable key of the parent account in this chart of accounts (self-referencing hierarchy); -1 for a top-level account."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_durable_key}
+              config: {severity: warn, where: "parent_account_key <> '-1'"}
+      - name: gl_account_durable_key
+        description: "The same for every version of one gl account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: account_number
+        description: "GL account number"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "gl_account_key <> '-1'"}
+      - name: account_name
+        description: "Account display name"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: account_sub_type
+        description: "Sub-type (Current Asset, Fixed Asset, Current Liability, Long-Term Liability, Operating Revenue, COGS, Operating Expense)"
+      - name: account_category
+        description: "Category grouping for reporting"
+      - name: financial_statement
+        description: "Primary financial statement (Balance Sheet, Income Statement, Cash Flow)"
+      - name: financial_statement_section
+        description: "Section within statement"
+      - name: parent_account_id
+        description: "Business identifier of the account; used to find `parent_account_key`."
+      - name: account_level
+        description: "Hierarchy level (1 = top level)"
+      - name: account_path
+        description: "Full hierarchy path"
+      - name: is_summary_account
+        description: "True if summary/parent account (no transactions posted)"
+      - name: is_detail_account
+        description: "True if detail/leaf account (transactions allowed)"
+      - name: normal_balance
+        description: "Normal balance (Debit, Credit)"
+      - name: is_active
+        description: "True if account is currently active"
+      - name: is_bank_account
+        description: "True if bank/cash account"
+      - name: is_reconcilable
+        description: "True if account requires reconciliation"
+      - name: tax_line_id
+        description: "Tax form line mapping (e.g., 1040 line)"
+      - name: is_tax_related
+        description: "True if tax-related account"
+      - name: allow_manual_journal
+        description: "True if manual journal entries allowed"
+      - name: currency_code
+        description: "Default currency (NULL = base currency)"
+      - name: current_balance
+        description: "Current balance (point-in-time)"
+      - name: opening_balance
+        description: "Opening balance for fiscal year"
+      - name: description
+        description: "Account description and usage notes"
+      - name: account_code_alternative
+        description: "Alternative coding scheme"
+      - name: sub_account_code
+        description: "Sub-account code"
+      - name: account_class
+        description: "Account class"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source accounting system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: cash_flow_category
+        description: "Section of the cash flow statement movements on this account belong to: Operating, Investing, Financing, or Cash for the cash accounts themselves."
+      - name: group_account_number
+        description: "Account in the group chart of accounts this local account rolls up to, for consolidation across ERPs."
+      - name: is_intercompany
+        description: "True for an account that holds balances with other entities of the group."
+      - name: attributes
+        description: "Client-specific fields with no standard column, as a JSON object of name and value pairs. Read them with attributes:field_name; promote a field to its own column once reports use it."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_general_ledger
+    description: "General Ledger fact table at journal entry line grain from the accounting system. Captures all GL transactions with debit/credit amounts, dimensional attributes (customer, vendor, department, class), and source document references. Enables financial reporting, balance sheet/P and L analysis, and audit trail tracking. dbt composite model: Fact; key gl_transaction_key is a hash of the grain (journal_entry_id, line_number); feed INTEGRATED_DB.FINANCE.stg_fact_general_ledger."
+    config:
+      meta:
+        dq:
+          key: gl_transaction_key
+          required: [gl_transaction_key, journal_entry_id, line_number]
+          non_negative: [quantity]
+          not_future: [transaction_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_general_ledger]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_general_ledger_debit_amount
+          arguments:
+            column_name: debit_amount
+            feed_project: finance
+            feed_table: stg_fact_general_ledger
+            grain: ['journal_entry_id', 'line_number']
+      - totals_match_feed:
+          name: totals_match_feed_fact_general_ledger_credit_amount
+          arguments:
+            column_name: credit_amount
+            feed_project: finance
+            feed_table: stg_fact_general_ledger
+            grain: ['journal_entry_id', 'line_number']
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: gl_transaction_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_cost_center'), field: cost_center_key}
+      - name: intercompany_legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: gl_account_key
+        description: "FK to FINANCE.DIM_GL_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: approved_by_key
+        description: "FK to DIM_EMPLOYEE (approver) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: created_by_key
+        description: "FK to DIM_EMPLOYEE (creator) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: transaction_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (transaction date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: journal_entry_id
+        description: "Journal entry ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: journal_entry_number
+        description: "User-facing JE number"
+      - name: line_number
+        description: "Line number within journal entry"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: transaction_timestamp
+        description: "Transaction timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: posting_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (posting date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: period_name
+        description: "Accounting period (e.g., \"2025-11\", \"Q4 2025\")"
+      - name: fiscal_year
+        description: "Fiscal year"
+      - name: fiscal_quarter
+        description: "Fiscal quarter (1-4)"
+      - name: fiscal_month
+        description: "Fiscal month (1-12)"
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: vendor_id
+        description: "Business identifier of the vendor; used to find `vendor_key`."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: department_name
+        description: "Department (if not in location)"
+      - name: class_name
+        description: "Class/division for segment reporting"
+      - name: debit_amount
+        description: "Debit amount (NULL or 0 if credit)"
+      - name: credit_amount
+        description: "Credit amount (NULL or 0 if debit)"
+      - name: net_amount
+        description: "Net amount (debit - credit, can be negative)"
+      - name: currency_code
+        description: "Transaction currency"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: exchange_rate
+        description: "Exchange rate to base currency"
+      - name: base_currency_debit
+        description: "Debit in base currency"
+      - name: base_currency_credit
+        description: "Credit in base currency"
+      - name: base_currency_net
+        description: "Net in base currency"
+      - name: quantity
+        description: "Quantity (for inventory accounts)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_of_measure
+        description: "Unit of measure"
+      - name: transaction_type
+        description: "Type (Journal Entry, Invoice, Bill, Payment, Adjustment)"
+      - name: transaction_source
+        description: "Source module (AP, AR, Payroll, Inventory, Manual)"
+      - name: is_manual_entry
+        description: "True if manual journal entry"
+      - name: is_system_generated
+        description: "True if auto-generated"
+      - name: is_adjustment
+        description: "True if adjustment entry"
+      - name: is_recurring
+        description: "True if from recurring template"
+      - name: is_closing_entry
+        description: "True if period/year-end closing"
+      - name: line_description
+        description: "Line item description"
+      - name: memo
+        description: "Transaction memo"
+      - name: is_reversing
+        description: "True if reversing entry"
+      - name: reversal_date
+        description: "Date entry will reverse"
+      - name: original_transaction_id
+        description: "Original transaction ID (if reverse)"
+      - name: is_posted
+        description: "True if posted to GL"
+      - name: is_approved
+        description: "True if approved"
+      - name: approved_by_id
+        description: "Business identifier of the employee; used to find `approved_by_key`."
+      - name: approved_date
+        description: "Approval date"
+      - name: created_by_id
+        description: "Business identifier of the employee; used to find `created_by_key`."
+      - name: is_reconciled
+        description: "True if reconciled"
+      - name: reconciliation_date
+        description: "Reconciliation date"
+      - name: reconciliation_id
+        description: "Reconciliation batch ID"
+      - name: source_document_type
+        description: "Source document type (Invoice, Bill, Payment, etc.)"
+      - name: source_document_id
+        description: "Source document ID"
+      - name: source_document_number
+        description: "Source document number"
+      - name: journal_batch_number
+        description: "Journal batch number"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source accounting system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: legal_entity_id
+        description: "Entity whose books the line is in."
+      - name: cost_center_id
+        description: "Cost centre the line is charged to."
+      - name: intercompany_legal_entity_id
+        description: "Trading partner entity for an intercompany line; empty otherwise."
+      - name: project_id
+        description: "Project the line is charged to, if any."
+      - name: posted_timestamp
+        description: "When the line was posted to the ledger, as opposed to the date it is dated (transaction_timestamp)."
+      - name: source_record_id
+        description: "ID of the record in the system it came from (source_system), when that differs from the business ID; for tracing a row back to the ERP or app."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_ar_invoice
+    description: "Accounts Receivable invoice fact at line item grain from the accounting system. Links to ORDERS facts via ORDER_ID for revenue recognition and to REFERENCE_DATA.DIM_CUSTOMER for AR aging analytics. Tracks payment status, aging, and collection metrics for cash flow forecasting. dbt composite model: Fact; key ar_invoice_key is a hash of the grain (invoice_id, line_number); feed INTEGRATED_DB.FINANCE.stg_fact_ar_invoice."
+    config:
+      meta:
+        dq:
+          key: ar_invoice_key
+          required: [ar_invoice_key, invoice_id, line_number]
+          non_negative: [quantity, discount_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_ar_invoice]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_ar_invoice_line_total
+          arguments:
+            column_name: line_total
+            feed_project: finance
+            feed_table: stg_fact_ar_invoice
+            grain: ['invoice_id', 'line_number']
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ar_invoice_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: gl_account_key
+        description: "FK to FINANCE.DIM_GL_ACCOUNT (revenue account) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT (if product invoice) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION (billing location) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: invoice_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: due_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: invoice_id
+        description: "Invoice ID from accounting system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: invoice_number
+        description: "User-facing invoice number"
+      - name: line_number
+        description: "Line number within invoice"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: invoice_date
+        description: "Invoice date"
+      - name: due_date
+        description: "Payment due date"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: item_description
+        description: "Line item description"
+      - name: quantity
+        description: "Quantity invoiced"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_price
+        description: "Unit price"
+      - name: line_amount
+        description: "Line amount (quantity * unit_price)"
+      - name: discount_amount
+        description: "Discount amount"
+      - name: tax_amount
+        description: "Tax amount for this line"
+      - name: line_total
+        description: "Line total including tax"
+      - name: invoice_subtotal
+        description: "Invoice subtotal (all lines)"
+      - name: invoice_tax_total
+        description: "Invoice tax total"
+      - name: invoice_total
+        description: "Invoice grand total"
+      - name: currency_code
+        description: "Invoice currency"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: amount_paid
+        description: "Amount paid to date"
+      - name: amount_due
+        description: "Amount still outstanding"
+      - name: payment_status
+        description: "Status (Unpaid, Partially Paid, Paid, Overdue, Voided)"
+      - name: is_paid
+        description: "True if fully paid"
+      - name: paid_date
+        description: "Date fully paid"
+      - name: days_outstanding
+        description: "Days since invoice date"
+      - name: days_overdue
+        description: "Days past due date (NULL if not overdue)"
+      - name: is_overdue
+        description: "True if past due date and unpaid"
+      - name: aging_bucket
+        description: "Aging bucket (Current, 1-30, 31-60, 61-90, 90+)"
+      - name: order_id
+        description: "Related order ID (links to ORDERS.FACT_ORDER)"
+      - name: is_from_order
+        description: "True if generated from order"
+      - name: invoice_type
+        description: "Type (Standard, Credit Memo, Debit Memo, Recurring)"
+      - name: is_credit_memo
+        description: "True if credit memo"
+      - name: original_invoice_id
+        description: "Original invoice ID (for credit memos)"
+      - name: payment_terms
+        description: "Payment terms (Net 30, 2/10 Net 30, COD)"
+      - name: discount_percentage
+        description: "Early payment discount percentage"
+      - name: discount_days
+        description: "Days for discount eligibility"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_written_off
+        description: "True if written off as bad debt"
+      - name: write_off_date
+        description: "Write-off date"
+      - name: write_off_amount
+        description: "Amount written off"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source accounting system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: legal_entity_id
+        description: "Entity that issued the invoice."
+      - name: source_record_id
+        description: "ID of the record in the system it came from (source_system), when that differs from the business ID; for tracing a row back to the ERP or app."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_ap_bill
+    description: "Accounts Payable bill/vendor invoice fact at line item grain from the accounting system. Links to SUPPLY_CHAIN.FACT_PURCHASE_ORDER via PURCHASE_ORDER_ID for procurement tracking. Tracks payment status, aging, early payment discounts, and approval workflow for cash flow management and vendor relationship optimisation. dbt composite model: Fact; key ap_bill_key is a hash of the grain (bill_id, line_number); feed INTEGRATED_DB.FINANCE.stg_fact_ap_bill."
+    config:
+      meta:
+        dq:
+          key: ap_bill_key
+          required: [ap_bill_key, bill_id, line_number]
+          non_negative: [quantity, discount_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_ap_bill]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_ap_bill_line_total
+          arguments:
+            column_name: line_total
+            feed_project: finance
+            feed_table: stg_fact_ap_bill
+            grain: ['bill_id', 'line_number']
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ap_bill_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_cost_center'), field: cost_center_key}
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: gl_account_key
+        description: "FK to FINANCE.DIM_GL_ACCOUNT (expense account) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (approver) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: approved_by_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (approver) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: bill_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: due_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: bill_id
+        description: "Bill ID from accounting system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: bill_number
+        description: "User-facing bill number"
+      - name: line_number
+        description: "Line number within bill"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: bill_date
+        description: "Bill/invoice date"
+      - name: due_date
+        description: "Payment due date"
+      - name: vendor_id
+        description: "Business identifier of the vendor; used to find `vendor_key`."
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: item_description
+        description: "Line item description"
+      - name: quantity
+        description: "Quantity"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unit_cost
+        description: "Unit cost"
+      - name: line_amount
+        description: "Line amount"
+      - name: tax_amount
+        description: "Tax amount for this line"
+      - name: line_total
+        description: "Line total including tax"
+      - name: bill_subtotal
+        description: "Bill subtotal (all lines)"
+      - name: bill_tax_total
+        description: "Bill tax total"
+      - name: bill_total
+        description: "Bill grand total"
+      - name: currency_code
+        description: "Bill currency"
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: amount_paid
+        description: "Amount paid to date"
+      - name: amount_due
+        description: "Amount still outstanding"
+      - name: payment_status
+        description: "Status (Unpaid, Partially Paid, Paid, Overdue, Voided)"
+      - name: is_paid
+        description: "True if fully paid"
+      - name: paid_date
+        description: "Date fully paid"
+      - name: days_outstanding
+        description: "Days since bill date"
+      - name: days_until_due
+        description: "Days until due (negative if overdue)"
+      - name: is_overdue
+        description: "True if past due date and unpaid"
+      - name: aging_bucket
+        description: "Aging bucket (Current, 1-30, 31-60, 61-90, 90+)"
+      - name: purchase_order_id
+        description: "Related PO ID (links to SUPPLY_CHAIN.FACT_PURCHASE_ORDER)"
+      - name: is_from_po
+        description: "True if generated from purchase order"
+      - name: bill_type
+        description: "Type (Standard, Credit Note, Recurring)"
+      - name: is_credit_note
+        description: "True if credit note/vendor refund"
+      - name: original_bill_id
+        description: "Original bill ID (for credit notes)"
+      - name: is_recurring
+        description: "True if recurring bill"
+      - name: payment_terms
+        description: "Payment terms (Net 30, Net 60, 2/10 Net 30)"
+      - name: discount_percentage
+        description: "Early payment discount percentage"
+      - name: discount_days
+        description: "Days for discount eligibility"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: discount_available
+        description: "Discount amount if paid early"
+      - name: is_approved
+        description: "True if bill approved"
+      - name: approved_by_id
+        description: "Business identifier of the employee; used to find `approved_by_key`."
+      - name: approved_date
+        description: "Approval date"
+      - name: approval_level
+        description: "Approval level required (based on amount)"
+      - name: is_1099_eligible
+        description: "True if eligible for 1099 reporting"
+      - name: tax_id
+        description: "Vendor tax ID"
+      - name: department_name
+        description: "Department"
+      - name: project_id
+        description: "Project/job ID for cost allocation"
+      - name: class_name
+        description: "Class/division"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source accounting system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: legal_entity_id
+        description: "Entity the bill is addressed to."
+      - name: cost_center_id
+        description: "Cost centre the bill line is charged to."
+      - name: purchase_order_line_number
+        description: "Line of the purchase order the bill line is for, for the three-way match."
+      - name: source_record_id
+        description: "ID of the record in the system it came from (source_system), when that differs from the business ID; for tracing a row back to the ERP or app."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_corporate_spend
+    description: "Corporate spend fact table integrating card, expense and legal spend systems. Tracks employee expenses, approvals, and GL coding. dbt composite model: Fact; key spend_key is a hash of the grain (transaction_id); feed INTEGRATED_DB.FINANCE.stg_fact_corporate_spend."
+    config:
+      meta:
+        dq:
+          key: spend_key
+          required: [spend_key, transaction_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_corporate_spend]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_corporate_spend_transaction_amount
+          arguments:
+            column_name: transaction_amount
+            feed_project: finance
+            feed_table: stg_fact_corporate_spend
+            grain: ['transaction_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: spend_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (Spender) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: gl_account_key
+        description: "FK to FINANCE.DIM_GL_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: approved_by_employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (Approver) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: transaction_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: transaction_id
+        description: "Source transaction ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: vendor_id
+        description: "Business identifier of the vendor; used to find `vendor_key`."
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: transaction_date
+        description: "Date of transaction"
+      - name: merchant_name
+        description: "Raw merchant name from source"
+      - name: expense_category
+        description: "Expense category (Travel, Meals, Software, Legal)"
+      - name: description
+        description: "Transaction description/memo"
+      - name: transaction_amount
+        description: "Amount in original currency"
+      - name: tax_amount
+        description: "Tax amount"
+      - name: tip_amount
+        description: "Tip amount"
+      - name: amount_reporting_currency
+        description: "Amount converted to USD"
+      - name: exchange_rate
+        description: "Exchange rate applied"
+      - name: approval_status
+        description: "Status (Pending, Approved, Rejected)"
+      - name: approved_by_employee_id
+        description: "Business identifier of the employee; used to find `approved_by_employee_key`."
+      - name: approved_date
+        description: "Date approved"
+      - name: receipt_url
+        description: "Link to receipt image"
+      - name: has_receipt
+        description: "True if receipt attached"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (card, expense or legal spend platform)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: ods_cost_center
+    description: "History of the cost centre: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_cost_center."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_cost_center')}}}]
+
+  - name: dim_cost_center
+    description: "Cost centres (departments, teams, sites or budget holders) that costs and revenue are charged to, with their hierarchy, function and owner. dbt composite model: Type 2 dimension; key cost_center_key is a hash of the business key (cost_center_id); feed INTEGRATED_DB.FINANCE.stg_dim_cost_center."
+    config:
+      meta:
+        dq:
+          key: cost_center_key
+          required: [cost_center_key, cost_center_id]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [finance, stg_dim_cost_center]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: cost_center_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: cost_center_key
+        description: "Key of the cost centre: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: business_unit_key
+        description: "Key of the business unit this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_business_unit')", field: business_unit_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: manager_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: cost_center_id
+        description: "Business identifier of the cost centre (department, team, site or project budget holder)."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "cost_center_key <> '-1'"}
+      - name: parent_cost_center_key
+        description: "Durable key of the parent or manager record in this same dimension."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_cost_center'), field: cost_center_durable_key}
+              config: {severity: warn, where: "parent_cost_center_key <> '-1'"}
+      - name: cost_center_durable_key
+        description: "The same for every version of one cost centre."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True for the version in force now."
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: cost_center_code
+        description: "Code of the cost centre in the ERP."
+      - name: cost_center_name
+        description: "Display name of the cost centre."
+      - name: cost_center_type
+        description: "Cost, Profit, Revenue or Investment centre."
+      - name: function_name
+        description: "Function for the income statement by function: Cost of Sales, Selling, Marketing, Research and Development, General and Administrative or Operations."
+      - name: department_name
+        description: "Department the cost centre belongs to."
+      - name: parent_cost_center_id
+        description: "Cost centre above this one in the hierarchy; empty at the top."
+      - name: legal_entity_id
+        description: "Entity whose books the cost centre is in; empty when it is shared across entities."
+      - name: business_unit_id
+        description: "Business unit the cost centre reports to."
+      - name: location_id
+        description: "Site the cost centre is at, if any."
+      - name: manager_employee_id
+        description: "Employee who owns the cost centre's budget."
+      - name: is_active
+        description: "True while postings are allowed."
+      - name: start_date
+        description: "Date the cost centre opened."
+      - name: end_date
+        description: "Date the cost centre closed; empty while active."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: dim_accounting_period
+    description: "Accounting periods of each legal entity with their dates and close status (open, closed, locked), for period-close tracking and postings after close. dbt composite model: Type 1 dimension; key accounting_period_key is a hash of the business key (legal_entity_id, fiscal_year, fiscal_period); feed INTEGRATED_DB.FINANCE.stg_dim_accounting_period."
+    config:
+      meta:
+        dq:
+          key: accounting_period_key
+          required: [accounting_period_key, legal_entity_id, fiscal_year, fiscal_period]
+          non_negative: [reopen_count]
+          ordered:
+          - [period_start_date, period_end_date]
+          dup_feed: [finance, stg_dim_accounting_period]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: accounting_period_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "period_start_date <= period_end_date"}
+          config: {severity: warn}
+    columns:
+      - name: accounting_period_key
+        description: "Key of the accounting period: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: closed_by_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: legal_entity_id
+        description: "Entity the period belongs to; each entity closes its own periods."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "accounting_period_key <> '-1'"}
+      - name: fiscal_year
+        description: "Fiscal year of the period."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "accounting_period_key <> '-1'"}
+      - name: fiscal_period
+        description: "Period number within the fiscal year (1 to 12, or 13 and up for adjustment periods)."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "accounting_period_key <> '-1'"}
+      - name: reopen_count
+        description: "Times the period was reopened after closing."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: period_name
+        description: "Name of the period in the ERP, for example Jan-2026 or 2026-P01."
+      - name: period_start_date
+        description: "First day of the period."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: fiscal_quarter
+        description: "Fiscal quarter of the period."
+      - name: is_adjustment_period
+        description: "True for a period that only takes year-end adjustments."
+      - name: period_status
+        description: "Future, Open, Soft Close, Closed or Locked."
+      - name: opened_timestamp
+        description: "When the period was opened for posting."
+      - name: close_started_timestamp
+        description: "When period-end close began."
+      - name: closed_timestamp
+        description: "When the period was closed; empty while open."
+      - name: closed_by_id
+        description: "Employee who closed the period."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_gl_period_balance
+    description: "General ledger balances by entity, account, cost centre and period for actuals, budgets and forecasts (the trial balance an ERP exports). Feeds the balance sheet, budget variance and working capital reports. Debits positive, credits negative. dbt composite model: Fact; key gl_period_balance_key is a hash of the grain (legal_entity_id, gl_account_id, cost_center_id, fiscal_year, fiscal_period, scenario, scenario_version, intercompany_legal_entity_id); feed INTEGRATED_DB.FINANCE.stg_fact_gl_period_balance."
+    config:
+      meta:
+        dq:
+          key: gl_period_balance_key
+          required: [gl_period_balance_key, legal_entity_id, gl_account_id, fiscal_year, fiscal_period, scenario]
+          non_negative: [period_debit, period_credit]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_gl_period_balance]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: gl_period_balance_key
+        description: "Key of the gl period balance: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_cost_center'), field: cost_center_key}
+      - name: accounting_period_key
+        description: "Key of the accounting period this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_accounting_period'), field: accounting_period_key}
+      - name: intercompany_legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: legal_entity_id
+        description: "Entity whose books hold the balance."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: gl_account_id
+        description: "Account number of the general ledger account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: fiscal_year
+        description: "Fiscal year."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: scenario
+        description: "Actual, Budget, Forecast or another plan version's category."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: period_debit
+        description: "Debits posted in the period."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: period_credit
+        description: "Credits posted in the period, as a positive number."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: period_end_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: cost_center_id
+        description: "Cost centre of the balance; empty when the ledger does not split by cost centre."
+      - name: scenario_version
+        description: "Plan version, for example Budget 2026 v2 or Q2 Reforecast; empty for actuals."
+      - name: intercompany_legal_entity_id
+        description: "Trading partner entity for intercompany balances; empty otherwise."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: opening_balance
+        description: "Balance at the start of the period. Debits positive, credits negative."
+      - name: period_net
+        description: "Debits less credits in the period."
+      - name: closing_balance
+        description: "Balance at the end of the period: opening plus net. Debits positive, credits negative."
+      - name: statistical_quantity
+        description: "Non-financial quantity held against the account (headcount, square metres, units), if the ledger keeps one."
+      - name: project_id
+        description: "Project the balance belongs to, if the ledger splits by project."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_ar_receipt
+    description: "Customer payments received and how each was applied to invoices (cash application), with discounts, write-offs and reversals. Feeds collections, days-to-pay and cash reports. dbt composite model: Fact; key ar_receipt_key is a hash of the grain (receipt_id, application_line_number); feed INTEGRATED_DB.FINANCE.stg_fact_ar_receipt."
+    config:
+      meta:
+        dq:
+          key: ar_receipt_key
+          required: [ar_receipt_key, receipt_id, application_line_number]
+          non_negative: [discount_taken_amount, write_off_amount]
+          not_future: [receipt_date]
+          ordered:
+          - [invoice_date, receipt_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_ar_receipt]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_ar_receipt_applied_amount
+          arguments:
+            column_name: applied_amount
+            feed_project: finance
+            feed_table: stg_fact_ar_receipt
+            grain: ['receipt_id', 'application_line_number']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "invoice_date <= receipt_date"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ar_receipt_key
+        description: "Key of the ar receipt: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "Key of the customer this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: bank_gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: receipt_id
+        description: "Business identifier of the customer payment received."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: application_line_number
+        description: "Line of the receipt: one per invoice it pays, plus one for any amount left unapplied."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: discount_taken_amount
+        description: "Early-payment discount the customer took."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: write_off_amount
+        description: "Short payment written off against this line."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: receipt_date
+        description: "Date the money was received."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: receipt_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: invoice_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: invoice_due_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: receipt_number
+        description: "Receipt or remittance number."
+      - name: value_date
+        description: "Date the bank credited the money."
+      - name: customer_id
+        description: "Customer who paid."
+      - name: legal_entity_id
+        description: "Entity that received the money."
+      - name: invoice_id
+        description: "Invoice this line pays (matches invoice_id in the AR invoice feed); empty when unapplied."
+      - name: invoice_date
+        description: "Date of the invoice paid, for days-to-pay."
+      - name: invoice_due_date
+        description: "Due date of the invoice paid, for paid-late measures."
+      - name: payment_method
+        description: "Bank transfer, Card, Direct Debit, Cheque, Cash or another method."
+      - name: bank_gl_account_id
+        description: "Account number of the bank account the money went into."
+      - name: currency_code
+        description: "Currency of the receipt."
+      - name: exchange_rate
+        description: "Rate used to convert to the functional currency."
+      - name: receipt_amount
+        description: "Amount received on this line, in the receipt currency."
+      - name: applied_amount
+        description: "Part of the amount applied to the invoice."
+      - name: unapplied_amount
+        description: "Part of the amount not yet applied to any invoice."
+      - name: functional_amount
+        description: "Amount received in the entity's functional currency."
+      - name: realised_fx_gain_loss
+        description: "Exchange gain (positive) or loss (negative) realised on settlement."
+      - name: receipt_status
+        description: "Applied, Partially Applied, Unapplied, On Account or Reversed."
+      - name: is_reversed
+        description: "True when the receipt was reversed (returned or bounced payment)."
+      - name: reversal_reason
+        description: "Why the receipt was reversed."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_ap_payment
+    description: "Payments made to suppliers and the bills each paid, with early-payment discounts offered and taken. Feeds days-payable, discount capture and procure-to-pay reports. dbt composite model: Fact; key ap_payment_key is a hash of the grain (payment_id, application_line_number); feed INTEGRATED_DB.FINANCE.stg_fact_ap_payment."
+    config:
+      meta:
+        dq:
+          key: ap_payment_key
+          required: [ap_payment_key, payment_id, application_line_number]
+          non_negative: [discount_available_amount, discount_taken_amount]
+          not_future: [payment_date]
+          ordered:
+          - [bill_date, payment_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_ap_payment]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_ap_payment_payment_amount
+          arguments:
+            column_name: payment_amount
+            feed_project: finance
+            feed_table: stg_fact_ap_payment
+            grain: ['payment_id', 'application_line_number']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "bill_date <= payment_date"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ap_payment_key
+        description: "Key of the ap payment: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: vendor_key
+        description: "Key of the vendor this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: bank_gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: approved_by_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: created_by_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: payment_id
+        description: "Business identifier of the payment made to a supplier."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: application_line_number
+        description: "Line of the payment: one per bill it pays."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: discount_available_amount
+        description: "Early-payment discount the supplier offered."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: discount_taken_amount
+        description: "Early-payment discount actually taken."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: payment_date
+        description: "Date the payment was issued."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: payment_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: bill_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: bill_due_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: payment_number
+        description: "Payment, cheque or remittance number."
+      - name: cleared_date
+        description: "Date the payment cleared the bank."
+      - name: vendor_id
+        description: "Supplier paid."
+      - name: legal_entity_id
+        description: "Entity that paid."
+      - name: bill_id
+        description: "Bill this line pays (matches bill_id in the AP bill feed)."
+      - name: bill_date
+        description: "Date of the bill paid, for days-to-pay."
+      - name: bill_due_date
+        description: "Due date of the bill paid, for on-time measures."
+      - name: discount_due_date
+        description: "Last date the early-payment discount was available."
+      - name: payment_method
+        description: "Bank transfer, Cheque, Card, Direct Debit or another method."
+      - name: bank_gl_account_id
+        description: "Account number of the bank account the money left."
+      - name: currency_code
+        description: "Currency of the payment."
+      - name: exchange_rate
+        description: "Rate used to convert to the functional currency."
+      - name: payment_amount
+        description: "Amount paid on this line, in the payment currency."
+      - name: functional_amount
+        description: "Amount paid in the entity's functional currency."
+      - name: realised_fx_gain_loss
+        description: "Exchange gain (positive) or loss (negative) realised on settlement."
+      - name: payment_status
+        description: "Issued, Cleared, Void or Returned."
+      - name: is_void
+        description: "True when the payment was voided."
+      - name: approved_by_id
+        description: "Employee who approved the payment."
+      - name: created_by_id
+        description: "Employee who created the payment."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: ods_fixed_asset
+    description: "History of the fixed asset: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_fixed_asset."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_fixed_asset')}}}]
+
+  - name: dim_fixed_asset
+    description: "Fixed asset register: each asset's class, cost, life, depreciation method, accounts, owner, site and status. dbt composite model: Type 2 dimension; key fixed_asset_key is a hash of the business key (asset_id); feed INTEGRATED_DB.FINANCE.stg_dim_fixed_asset."
+    config:
+      meta:
+        dq:
+          key: fixed_asset_key
+          required: [fixed_asset_key, asset_id]
+          non_negative: [acquisition_cost, salvage_value, useful_life_months]
+          ordered:
+          - [acquisition_date, disposal_date]
+          dup_feed: [finance, stg_dim_fixed_asset]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: fixed_asset_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "acquisition_date <= disposal_date"}
+          config: {severity: warn}
+    columns:
+      - name: fixed_asset_key
+        description: "Key of the fixed asset: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_cost_center'), field: cost_center_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: vendor_key
+        description: "Key of the vendor this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: custodian_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: asset_gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: accumulated_depreciation_gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: depreciation_expense_gl_account_key
+        description: "Key of the gl account this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: asset_id
+        description: "Business identifier of the fixed asset."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "fixed_asset_key <> '-1'"}
+      - name: acquisition_cost
+        description: "Cost capitalised, in the functional currency."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: salvage_value
+        description: "Residual value expected at the end of its life."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: useful_life_months
+        description: "Life over which the asset is depreciated."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: fixed_asset_durable_key
+        description: "The same for every version of one fixed asset."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True for the version in force now."
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: asset_tag
+        description: "Tag or register number on the asset."
+      - name: asset_name
+        description: "Description of the asset."
+      - name: asset_class
+        description: "Land, Buildings, Leasehold Improvements, Plant and Machinery, Vehicles, IT Equipment, Furniture and Fittings, Intangible, Right-of-Use or Construction in Progress."
+      - name: asset_category
+        description: "Finer grouping within the class."
+      - name: legal_entity_id
+        description: "Entity that owns the asset."
+      - name: cost_center_id
+        description: "Cost centre charged with the depreciation."
+      - name: location_id
+        description: "Site the asset is at."
+      - name: vendor_id
+        description: "Supplier the asset was bought from."
+      - name: custodian_employee_id
+        description: "Employee responsible for the asset."
+      - name: asset_gl_account_id
+        description: "Account number of the balance sheet account holding the asset's cost."
+      - name: accumulated_depreciation_gl_account_id
+        description: "Account number of the accumulated depreciation account."
+      - name: depreciation_expense_gl_account_id
+        description: "Account number of the depreciation expense account."
+      - name: acquisition_date
+        description: "Date the asset was acquired."
+      - name: in_service_date
+        description: "Date depreciation started."
+      - name: depreciation_method
+        description: "Straight Line, Declining Balance, Sum of Years, Units of Production or None."
+      - name: asset_status
+        description: "Construction in Progress, Active, Fully Depreciated, Impaired, Held for Sale or Disposed."
+      - name: disposal_date
+        description: "Date the asset was sold or scrapped."
+      - name: disposal_proceeds
+        description: "Money received on disposal."
+      - name: serial_number
+        description: "Manufacturer's serial number."
+      - name: is_leased
+        description: "True for a right-of-use asset under a lease."
+      - name: purchase_order_id
+        description: "Purchase order the asset was bought on."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_asset_depreciation
+    description: "Depreciation of each fixed asset by period and depreciation book: charge, accumulated depreciation, impairment and net book value. dbt composite model: Fact; key asset_depreciation_key is a hash of the grain (asset_id, depreciation_book, fiscal_year, fiscal_period); feed INTEGRATED_DB.FINANCE.stg_fact_asset_depreciation."
+    config:
+      meta:
+        dq:
+          key: asset_depreciation_key
+          required: [asset_depreciation_key, asset_id, depreciation_book, fiscal_year, fiscal_period]
+          non_negative: [accumulated_depreciation]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_asset_depreciation]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: asset_depreciation_key
+        description: "Key of the asset depreciation: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: fixed_asset_key
+        description: "Key of the fixed asset this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_fixed_asset'), field: fixed_asset_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: accounting_period_key
+        description: "Key of the accounting period this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_accounting_period'), field: accounting_period_key}
+      - name: currency_key
+        description: "Key of the currency this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: asset_id
+        description: "Fixed asset depreciated."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: depreciation_book
+        description: "Book the figures are kept in: Corporate, Tax, IFRS or Local GAAP."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: fiscal_year
+        description: "Fiscal year."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: accumulated_depreciation
+        description: "Depreciation charged to date, at the end of the period."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: period_end_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: legal_entity_id
+        description: "Entity that owns the asset."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: cost_basis
+        description: "Cost of the asset at the end of the period, after additions and disposals."
+      - name: depreciation_amount
+        description: "Depreciation charged in the period."
+      - name: impairment_amount
+        description: "Impairment charged in the period."
+      - name: revaluation_amount
+        description: "Revaluation recognised in the period."
+      - name: net_book_value
+        description: "Cost less accumulated depreciation and impairment, at the end of the period."
+      - name: disposal_gain_loss
+        description: "Gain (positive) or loss (negative) on disposal in the period."
+      - name: is_disposed_in_period
+        description: "True when the asset was disposed of in the period."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: stg_bank_account
+    description: "Cleaned feed of the bank account, with the key and change hash the history table needs."
+  - name: ods_bank_account
+    description: "History of the bank account: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_bank_account')}}}]
+  - name: dim_bank_account
+    description: "Bank account dimension: one row per version of each bank account, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: bank_account_key}
+    config:
+      meta:
+        dq:
+          key: bank_account_key
+          required: [bank_account_key, bank_account_id]
+    columns:
+      - name: bank_account_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: bank_account_durable_key
+        description: "The same for every version of one bank account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: legal_entity_key
+        description: "FK to REFERENCE_DATA.DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: gl_account_key
+        description: "FK to DIM_GL_ACCOUNT: the ledger account the bank account posts to; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: bank_account_id
+        description: "Business identifier; part of the key of the bank account."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "bank_account_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_bank_transaction
+    description: "One row per line on a bank statement, with whether it has been matched to the ledger or a payment."
+    config:
+      meta:
+        dq:
+          key: bank_transaction_key
+          required: [bank_transaction_key, bank_transaction_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_bank_transaction]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_bank_transaction_transaction_amount
+          arguments:
+            column_name: transaction_amount
+            feed_project: finance
+            feed_table: stg_fact_bank_transaction
+            grain: ['bank_transaction_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: bank_transaction_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: bank_account_key
+        description: "FK to DIM_BANK_ACCOUNT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_bank_account'), field: bank_account_key}
+      - name: legal_entity_key
+        description: "FK to REFERENCE_DATA.DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: transaction_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: value_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: reconciled_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: transaction_amount
+        description: "Signed amount in the account's currency: money in is positive, money out negative."
+      - name: is_reconciled
+        description: "True when the feed reports the line as matched."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: bank_transaction_id
+        description: "Business identifier; part of the key of the bank transaction."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: bank_account_id
+        description: "Business identifier of the bank account; used to find `bank_account_key`."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: stg_tax_code
+    description: "Cleaned feed of the tax code, with the key and change hash the history table needs."
+  - name: ods_tax_code
+    description: "History of the tax code: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_tax_code')}}}]
+  - name: dim_tax_code
+    description: "Tax code dimension: one row per version of each tax code, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: tax_code_key}
+    config:
+      meta:
+        dq:
+          key: tax_code_key
+          required: [tax_code_key, tax_code_id]
+    columns:
+      - name: tax_code_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: tax_code_durable_key
+        description: "The same for every version of one tax code."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: tax_code_id
+        description: "Business identifier; part of the key of the tax code."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "tax_code_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_revenue_schedule
+    description: "One row per line of the revenue schedule the source system supplies: what is earned, and when."
+    config:
+      meta:
+        dq:
+          key: revenue_schedule_key
+          required: [revenue_schedule_key, revenue_schedule_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_revenue_schedule]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_revenue_schedule_scheduled_amount
+          arguments:
+            column_name: scheduled_amount
+            feed_project: finance
+            feed_table: stg_fact_revenue_schedule
+            grain: ['revenue_schedule_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: revenue_schedule_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: gl_account_key
+        description: "FK to DIM_GL_ACCOUNT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_gl_account'), field: gl_account_key}
+      - name: legal_entity_key
+        description: "FK to REFERENCE_DATA.DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: recognition_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: service_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: service_end_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: recognised_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: is_recognised
+        description: "True when the source reports the line as recognised; otherwise it is deferred."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: revenue_schedule_id
+        description: "Business identifier; part of the key of the revenue schedule."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: gl_account_id
+        description: "Business identifier of the gl account; used to find `gl_account_key`."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_tax_transaction
+    description: "One row per tax amount on a sale or purchase, with the return period it belongs to."
+    config:
+      meta:
+        dq:
+          key: tax_transaction_key
+          required: [tax_transaction_key, tax_transaction_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_tax_transaction]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_tax_transaction_tax_amount
+          arguments:
+            column_name: tax_amount
+            feed_project: finance
+            feed_table: stg_fact_tax_transaction
+            grain: ['tax_transaction_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - totals_match_feed:
+          name: totals_match_feed_fact_tax_transaction_net_amount
+          arguments:
+            column_name: net_amount
+            feed_project: finance
+            feed_table: stg_fact_tax_transaction
+            grain: ['tax_transaction_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: tax_transaction_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: tax_code_key
+        description: "FK to DIM_TAX_CODE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_tax_code'), field: tax_code_key}
+      - name: legal_entity_key
+        description: "FK to REFERENCE_DATA.DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: tax_point_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: filed_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: tax_direction
+        description: "Output (charged on sales) or input (paid on purchases). Amounts are positive for both."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: tax_transaction_id
+        description: "Business identifier; part of the key of the tax transaction."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: tax_code_id
+        description: "Business identifier of the tax code; used to find `tax_code_key`."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: stg_lease
+    description: "Cleaned feed of the lease, with the key and change hash the history table needs."
+  - name: ods_lease
+    description: "History of the lease: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_lease')}}}]
+  - name: dim_lease
+    description: "Lease dimension: one row per version of each lease, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: lease_key}
+    config:
+      meta:
+        dq:
+          key: lease_key
+          required: [lease_key, lease_id]
+    columns:
+      - name: lease_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: lease_durable_key
+        description: "The same for every version of one lease."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: vendor_key
+        description: "FK to DIM_VENDOR; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: legal_entity_key
+        description: "FK to DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: lease_id
+        description: "Business identifier; part of the key of the lease."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "lease_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: vendor_id
+        description: "Business identifier of the vendor; used to find `vendor_key`."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_lease_schedule
+    description: "One row per lease and period from the schedule the source supplies."
+    config:
+      meta:
+        dq:
+          key: lease_schedule_key
+          required: [lease_schedule_key, lease_schedule_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_lease_schedule]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_lease_schedule_payment_amount
+          arguments:
+            column_name: payment_amount
+            feed_project: finance
+            feed_table: stg_fact_lease_schedule
+            grain: ['lease_schedule_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: lease_schedule_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: lease_key
+        description: "FK to DIM_LEASE; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_lease'), field: lease_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: period_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: liability_balance
+        description: "Liability at the end of the period: not added across periods."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: lease_schedule_id
+        description: "Business identifier; part of the key of the lease schedule."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: lease_id
+        description: "Business identifier of the lease; used to find `lease_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: stg_loan
+    description: "Cleaned feed of the loan, with the key and change hash the history table needs."
+  - name: ods_loan
+    description: "History of the loan: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_loan')}}}]
+  - name: dim_loan
+    description: "Loan dimension: one row per version of each loan, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: loan_key}
+    config:
+      meta:
+        dq:
+          key: loan_key
+          required: [loan_key, loan_id]
+    columns:
+      - name: loan_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: loan_durable_key
+        description: "The same for every version of one loan."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: legal_entity_key
+        description: "FK to DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: loan_id
+        description: "Business identifier; part of the key of the loan."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "loan_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_loan_schedule
+    description: "One row per loan and repayment date."
+    config:
+      meta:
+        dq:
+          key: loan_schedule_key
+          required: [loan_schedule_key, loan_schedule_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_loan_schedule]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_loan_schedule_repayment_amount
+          arguments:
+            column_name: repayment_amount
+            feed_project: finance
+            feed_table: stg_fact_loan_schedule
+            grain: ['loan_schedule_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: loan_schedule_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: loan_key
+        description: "FK to DIM_LOAN; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_loan'), field: loan_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: period_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: loan_schedule_id
+        description: "Business identifier; part of the key of the loan schedule."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: loan_id
+        description: "Business identifier of the loan; used to find `loan_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_intercompany
+    description: "One row per charge from one legal entity to another."
+    config:
+      meta:
+        dq:
+          key: intercompany_key
+          required: [intercompany_key, intercompany_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_intercompany]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_intercompany_intercompany_amount
+          arguments:
+            column_name: intercompany_amount
+            feed_project: finance
+            feed_table: stg_fact_intercompany
+            grain: ['intercompany_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: intercompany_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: from_legal_entity_key
+        description: "FK to DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: to_legal_entity_key
+        description: "FK to DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: transaction_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: intercompany_id
+        description: "Business identifier; part of the key of the intercompany."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: from_legal_entity_id
+        description: "Business identifier of the legal entity; used to find `from_legal_entity_key`."
+      - name: to_legal_entity_id
+        description: "Business identifier of the legal entity; used to find `to_legal_entity_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

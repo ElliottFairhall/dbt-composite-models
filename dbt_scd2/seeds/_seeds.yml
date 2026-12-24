@@ -1,0 +1,28 @@
+seeds:
+  - name: raw_customer_batches
+    description: Append-only landing data for customers, with duplicates, dirty whitespace and late rows. Dirty characters are encoded as tokens and expanded in the raw view.
+    config:
+      column_types:
+        customer_id: varchar
+        name: varchar
+        email: varchar
+        tier: varchar
+        loaded_at: timestamp
+        batch: integer
+  - name: raw_product_batches
+    description: Keyless full-snapshot product feed, one snapshot per batch.
+    config:
+      column_types:
+        product: varchar
+        price: integer
+        batch: integer
+  - name: raw_account_batches
+    description: Accounts with zero-width / Unicode-space dirt, a type 1 column (email), intermediate versions inside one load and a row older than the first version.
+    config:
+      column_types:
+        account_id: varchar
+        name: varchar
+        email: varchar
+        tier: varchar
+        loaded_at: timestamp
+        batch: integer

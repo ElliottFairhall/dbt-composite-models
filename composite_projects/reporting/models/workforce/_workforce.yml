@@ -1,0 +1,225 @@
+version: 2
+
+models:
+
+  - name: dt_employee_engagement_quarterly
+    description: "Employee survey results by quarter and survey: respondents, responses, average sentiment and average response value. Grain: one row per report_quarter, survey_name. Dynamic table in the reporting project; reads dim_date, dim_survey, fact_employee_sentiment."
+    columns:
+      - name: report_quarter
+        description: "Report quarter."
+      - name: survey_name
+        description: "Survey name, or 'Unknown survey' when empty."
+      - name: respondents
+        description: "Respondents."
+      - name: response_count
+        description: "Response count."
+      - name: avg_sentiment
+        description: "Average sentiment."
+      - name: avg_response_value
+        description: "Average response value."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_employee_performance
+    description: "Performance reviews of each employee, with the previous rating, the change in rating and whether it is the latest review. Grain: one row per employee_key, review_date. Dynamic table in the reporting project; reads dim_date, fact_performance_review, dim_employee."
+    columns:
+      - name: previous_overall_rating
+        description: "The employee's overall rating at the review before this one. Empty for the first review."
+      - name: rating_change
+        description: "Overall rating less None."
+      - name: is_latest_review
+        description: "True for the employee's most recent review."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_labor_cost_daily
+    description: "Daily labour by location: shifts, hours scheduled, worked and overtime, labour cost and cost per hour worked. Grain: one row per date_key, location_key. Dynamic table in the reporting project; reads dim_date, fact_shift_labor, dim_location."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: full_date
+        description: "The calendar date the row describes."
+      - name: location_key
+        description: "Location key, or location key when empty."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: location_type
+        description: "Type (Restaurant, Cafe, Bar, Food Truck, Ghost Kitchen, Quick Service)"
+      - name: shift_count
+        description: "Number of rows with shift labour key."
+      - name: total_hours_scheduled
+        description: "0 when total hours scheduled is empty, otherwise total hours scheduled."
+      - name: total_hours_worked
+        description: "0 when total hours worked is empty, otherwise total hours worked."
+      - name: total_hours_overtime
+        description: "0 when total overtime hours is empty, otherwise total overtime hours."
+      - name: total_labor_cost
+        description: "0 when total wage cost is empty, otherwise total wage cost."
+      - name: labor_cost_per_hour_worked
+        description: "Total wage cost divided by total hours worked (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_payroll_summary_monthly
+    description: "Payroll by month and department: employees, payslips, gross and net pay, deductions, taxes, regular and overtime pay. Grain: one row per year, month_number, department. Dynamic table in the reporting project; reads dim_date, dim_currency, fact_payroll_summary, dim_employee."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: department
+        description: "Department, or 'Unassigned' when empty."
+      - name: employee_count
+        description: "Number of distinct employee key."
+      - name: payslip_count
+        description: "Number of rows with payroll summary key."
+      - name: total_gross_pay
+        description: "Total gross pay multiplied by given by the fx_rate macro."
+      - name: total_net_pay
+        description: "Total net pay multiplied by given by the fx_rate macro."
+      - name: total_deductions
+        description: "Total (benefits deduction, or 0 when empty plus retirement deduction, or 0 when empty) multiplied by given by the fx_rate macro."
+      - name: total_taxes
+        description: "Total total taxes multiplied by given by the fx_rate macro."
+      - name: total_regular_pay
+        description: "Total regular pay multiplied by given by the fx_rate macro."
+      - name: total_overtime_pay
+        description: "Total overtime pay multiplied by given by the fx_rate macro."
+      - name: avg_gross_pay
+        description: "Total gross pay multiplied by given by the fx_rate macro divided by number of rows with payroll summary key (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_training_completion
+    description: "Training by month enrolled, course and department: enrolments, completions, passes, average score and time spent. Grain: one row per enrolment_month, course_key, department. Dynamic table in the reporting project; reads fact_training_progress, dim_course, dim_employee."
+    columns:
+      - name: enrolment_month
+        description: "First day of the month of None."
+      - name: course_key
+        description: "Course key, or course key when empty."
+      - name: course_name
+        description: "Course name, or 'Unknown course' when empty."
+      - name: course_category
+        description: "Category (Compliance, Skills, Onboarding, Product)"
+      - name: duration_minutes
+        description: "Estimated duration"
+      - name: department
+        description: "Department, or 'Unassigned' when empty."
+      - name: enrolment_count
+        description: "Number of rows with training progress key."
+      - name: completed_count
+        description: "Total 1 when status is 'Completed', otherwise 0."
+      - name: passed_count
+        description: "Total 1 when status is 'Completed' and f.passed, otherwise 0."
+      - name: avg_score
+        description: "Average score."
+      - name: avg_time_spent_hours
+        description: "Average time spent minutes divided by 60.0."
+      - name: completion_rate
+        description: "Total 1 when status is 'Completed', otherwise 0 divided by number of rows with training progress key (empty when that is zero)."
+      - name: pass_rate
+        description: "Total 1 when status is 'Completed' and f.passed, otherwise 0 divided by total 1 when status is 'Completed', otherwise 0 (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_absence_monthly
+    description: "Leave by month, department and category: requests, people and days away. Grain: one row per month_start_date, department, leave_category. Dynamic table in the reporting project; reads fact_leave_request, dim_employee."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of start date."
+      - name: department
+        description: "Department name"
+      - name: leave_category
+        description: "The leave category in lower case."
+      - name: request_count
+        description: "Number of rows."
+      - name: people_count
+        description: "Number of distinct employee key."
+      - name: days_away
+        description: "Total days requested."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_employee_movement_monthly
+    description: "Joiners, leavers (and voluntary leavers), promotions and transfers by month and department. Grain: one row per month_start_date, department. Dynamic table in the reporting project; reads fact_employee_change."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of effective date."
+      - name: department
+        description: "Previous department when None is 'leaver', otherwise new department."
+      - name: joiner_count
+        description: "Total 1 when None is 'joiner', otherwise 0."
+      - name: leaver_count
+        description: "Total 1 when None is 'leaver', otherwise 0."
+      - name: voluntary_leaver_count
+        description: "Total 1 when None is 'leaver' and F.IS_VOLUNTARY, otherwise 0."
+      - name: promotion_count
+        description: "Total 1 when None is 'promotion', otherwise 0."
+      - name: transfer_count
+        description: "Total 1 when None is 'transfer', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_headcount_plan_monthly
+    description: "Planned headcount and salary cost by month, organisation unit, currency and plan version. Grain: one row per month_start_date, org_unit_name, currency_code, plan_version. Dynamic table in the reporting project; reads fact_headcount_plan, dim_org_unit, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period start date."
+      - name: org_unit_name
+        description: "Org unit name."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: plan_version
+        description: "Plan version."
+      - name: planned_headcount
+        description: "Total planned headcount."
+      - name: planned_salary_cost
+        description: "Total planned salary cost."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_safety_incidents_monthly
+    description: "Safety incidents by month, location and severity: how many, how many are reportable, and the days lost. Grain: one row per month_start_date, location_name, severity. Dynamic table in the reporting project; reads fact_safety_incident, dim_location."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of incident date."
+      - name: location_name
+        description: "Location name"
+      - name: severity
+        description: "Severity."
+      - name: incident_count
+        description: "Number of rows."
+      - name: reportable_count
+        description: "Total 1 when F.IS_REPORTABLE, otherwise 0."
+      - name: days_lost
+        description: "Total days lost."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_benefit_cost
+    description: "Benefits by currency and type: members, and the employee and employer contributions. Grain: one row per currency_code, benefit_type. Dynamic table in the reporting project; reads fact_benefit_enrolment, dim_currency."
+    columns:
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: benefit_type
+        description: "Benefit type."
+      - name: member_count
+        description: "Total 1 when ended date is empty, otherwise 0."
+      - name: employee_contribution
+        description: "Total employee contribution when ended date is empty, otherwise empty."
+      - name: employer_contribution
+        description: "Total employer contribution when ended date is empty, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

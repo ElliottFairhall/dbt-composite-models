@@ -1,0 +1,135 @@
+# Which columns hold personal or sensitive data (hardening plan H5). One dictionary by column name, because the same
+# column recurs in staging, history, dimension and report tables. generate_projects.py turns it into
+# composite_core/macros/classification_list.sql, and run_classification_check.py fails on a column that looks
+# personal and is in neither `columns` nor `not_personal`.
+#
+# A column: `class`, and optionally `except` (words in a table name that mean it is not about a person there) or
+# `only` (the column is personal in tables whose name holds one of these words, and nowhere else).
+classes: [name, email, phone, address, birth_date, demographic, pay, performance, free_text, online_id, identifier]
+
+columns:
+  planned_salary_cost: {class: pay}
+  employee_contribution: {class: pay}
+  employer_contribution: {class: pay}
+  incident_description: {class: free_text}
+  corrective_action: {class: free_text}
+  commission_amount: {class: pay}
+  commission_rate: {class: pay}
+  previous_salary: {class: pay}
+  new_salary: {class: pay}
+  change_notes: {class: free_text}
+  leaver_reason_category: {class: free_text}
+  # may hold health data
+  absence_reason: {class: free_text}
+  # who paid or was paid, and the bank's own text about it, often name a person
+  counterparty_name: {class: name}
+  transaction_description: {class: free_text}
+  first_name: {class: name}
+  last_name: {class: name}
+  middle_name: {class: name}
+  full_name: {class: name}
+  contact_name: {class: name}
+  agent_name: {class: name}
+  rep_name: {class: name}
+  owner_name: {class: name}
+  display_name: {class: name, only: [engineer]}
+  match_first_name: {class: name}
+  match_last_name: {class: name}
+  email: {class: email}
+  email_address: {class: email}
+  primary_email: {class: email}
+  secondary_email: {class: email}
+  customer_email: {class: email}
+  agent_email: {class: email}
+  contact_email: {class: email}
+  owner_email: {class: email}
+  account_email: {class: email}
+  to_email: {class: email}
+  email_to: {class: email}
+  email_cc: {class: email}
+  email_from: {class: email}
+  match_email: {class: email}
+  phone: {class: phone}
+  phone_number: {class: phone}
+  primary_phone: {class: phone}
+  secondary_phone: {class: phone}
+  mobile_phone: {class: phone}
+  customer_phone: {class: phone}
+  contact_phone: {class: phone}
+  match_phone: {class: phone}
+  address_line_1: {class: address, except: [location, legal_entity]}
+  address_line_2: {class: address, except: [location, legal_entity]}
+  postal_code: {class: address, except: [location, legal_entity]}
+  billing_postal_code: {class: address}
+  billing_zip: {class: address}
+  mailing_street: {class: address}
+  mailing_city: {class: address}
+  mailing_postal_code: {class: address}
+  shipping_postal_code: {class: address}
+  ship_to_postal_code: {class: address}
+  match_postcode: {class: address}
+  match_address: {class: address}
+  date_of_birth: {class: birth_date}
+  gender: {class: demographic}
+  nationality: {class: demographic}
+  annual_salary: {class: pay}
+  hourly_rate: {class: pay}
+  gross_pay: {class: pay}
+  net_pay: {class: pay}
+  bonus_pay: {class: pay}
+  overtime_pay: {class: pay}
+  regular_pay: {class: pay}
+  pto_pay: {class: pay}
+  total_gross_pay: {class: pay}
+  total_net_pay: {class: pay}
+  total_overtime_pay: {class: pay}
+  total_regular_pay: {class: pay}
+  avg_gross_pay: {class: pay}
+  offer_salary: {class: pay}
+  wage_cost: {class: pay}
+  tip_share_amount: {class: pay}
+  overall_rating: {class: performance, except: [vendor]}
+  previous_overall_rating: {class: performance}
+  competency_rating: {class: performance}
+  values_rating: {class: performance}
+  potential_rating: {class: performance}
+  overall_score: {class: performance, only: [interview]}
+  notes: {class: free_text}
+  message_body: {class: free_text}
+  message_body_plain_text: {class: free_text}
+  email_subject: {class: free_text}
+  subject: {class: free_text}
+  csat_comment: {class: free_text}
+  text_feedback: {class: free_text}
+  response_text: {class: free_text}
+  user_properties: {class: free_text}
+  attributes: {class: free_text, only: [customer]}
+  ip_address: {class: online_id}
+  user_id: {class: online_id}
+  login: {class: online_id, only: [engineer]}
+  user_name: {class: online_id}
+  card_last_4: {class: identifier}
+  tax_id: {class: identifier}
+
+# Names that look personal and are not.
+not_personal:
+  - from_email  # the sender address of a marketing campaign
+  - email_opt_in
+  - email_opt_in_flag
+  - email_opt_out
+  - phone_opt_in
+  - phone_opt_in_flag
+  - match_email_domain
+  - match_business_name
+  - email_template_name
+  - revenue_per_email
+  - prior_revenue_per_email
+
+# The domain whose managers may see a table in the clear, where it is not the schema's own.
+table_owners:
+  dim_employee: WORKFORCE
+  dim_vendor: SUPPLY_CHAIN
+  dim_customer: CUSTOMERS
+  dim_business_unit: FINANCE
+schema_owners:
+  SHARED: CUSTOMERS

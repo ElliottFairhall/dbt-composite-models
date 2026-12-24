@@ -1,0 +1,475 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_product_user
+    description: "History of the product user: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_product_user."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_product_user')}}}]
+  - name: dim_product_user
+    description: "SCD Type 2 dimension for product analytics users. Tracks changes to COUNTRY, PLAN_TIER, and IS_PAYING over time. Natural key: USER_ID + SOURCE_SYSTEM. CUSTOMER_KEY links to REFERENCE_DATA.DIM_CUSTOMER where CRM linkage exists. dbt composite model: Type 2 dimension; key user_key is a hash of the business key (user_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_dim_product_user."
+    config:
+      meta:
+        dq:
+          key: user_key
+          required: [user_key, user_id, source_system]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: user_key}
+    columns:
+      - name: user_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK → REFERENCE_DATA.DIM_CUSTOMER (-1 = not linked) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: user_durable_key
+        description: "The same for every version of one user."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "TRUE if this is the active version of the record"
+      - name: effective_from_date
+        description: "Date from which this version of the record is valid"
+      - name: effective_to_date
+        description: "Date until which this version is valid (NULL = current)"
+      - name: md5_hash
+        description: "MD5 of SCD2-tracked attributes: COUNTRY, PLAN_TIER, IS_PAYING"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: user_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "user_key <> '-1'"}
+      - name: source_system
+        description: "Origin platform identifier (e.g. amplitude, mixpanel, heap)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "user_key <> '-1'"}
+      - name: customer_id
+        description: "CRM/billing customer ID where linkage exists"
+      - name: platform
+        description: "Product platform: web | ios | android | desktop"
+      - name: country
+        description: "ISO 3166-1 alpha-2 country code at time of SCD2 snapshot"
+      - name: plan_tier
+        description: "Subscription plan tier: free | starter | professional | enterprise"
+      - name: is_paying
+        description: "TRUE if user was on a paid plan at time of SCD2 snapshot"
+      - name: created_date
+        description: "Date user account was created in the product"
+      - name: last_seen_date
+        description: "Date of most recent product event at time of snapshot"
+      - name: user_properties
+        description: "Platform-specific user traits as JSON at time of snapshot"
+      - name: record_updated_timestamp
+        description: "Timestamp this row was last written by SP_LOAD"
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_user_event
+    description: "Immutable append-only fact for individual product events. Natural key: EVENT_ID + SOURCE_SYSTEM. Grain: one row per product event. High-volume table — cluster on event date and user for efficient time-series and per-user queries. dbt composite model: Fact; key event_key is a hash of the grain (event_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_fact_user_event."
+    config:
+      meta:
+        dq:
+          key: event_key
+          required: [event_key, event_id, source_system]
+          not_future: [event_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [product_analytics, stg_fact_user_event]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: event_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: user_key
+        description: "FK → PRODUCT_ANALYTICS.DIM_PRODUCT_USER (-1 = anonymous or unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product_user'), field: user_key}
+      - name: feature_key
+        description: "FK → PRODUCT_ANALYTICS.DIM_FEATURE (-1 = unmapped event type) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_feature'), field: feature_key}
+              config: {where: "feature_key <> '-1'"}
+      - name: session_key
+        description: "FK → PRODUCT_ANALYTICS.FACT_USER_SESSION (-1 = server-side event with no session) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_user_session'), field: session_key}
+              config: {where: "session_key <> '-1'"}
+      - name: date_key
+        description: "FK → REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: event_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: user_id
+        description: "Source user ID for deduplication and debugging"
+      - name: session_id
+        description: "Business identifier of the user session; used to find `session_key`."
+      - name: event_type
+        description: "Raw event name (e.g. page_viewed, feature_used)"
+      - name: event_timestamp
+        description: "UTC timestamp of event occurrence"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: platform
+        description: "Platform: web | ios | android | desktop"
+      - name: app_version
+        description: "Client application version at time of event"
+      - name: event_properties
+        description: "Event-specific payload as JSON"
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: batch_id
+        description: "Ingestion batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_user_session
+    description: "Mutable upsert fact for product user sessions. Natural key: SESSION_ID + SOURCE_SYSTEM. SESSION_END, DURATION_SECONDS, and EVENT_COUNT may update as late events arrive. Grain: one row per session. dbt composite model: Fact; key session_key is a hash of the grain (session_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_fact_user_session."
+    config:
+      meta:
+        dq:
+          key: session_key
+          required: [session_key, session_id, source_system]
+          non_negative: [duration_seconds, event_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [product_analytics, stg_fact_user_session]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: session_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: user_key
+        description: "FK → PRODUCT_ANALYTICS.DIM_PRODUCT_USER (-1 = anonymous or unresolved) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product_user'), field: user_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: session_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: source_system
+        description: "Origin platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: user_id
+        description: "Source user ID for deduplication and debugging"
+      - name: session_start
+        description: "UTC timestamp of session start"
+      - name: session_end
+        description: "UTC timestamp of session end (NULL if session still open)"
+      - name: duration_seconds
+        description: "Total session duration in seconds"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: event_count
+        description: "Number of events fired in the session"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: platform
+        description: "Platform: web | ios | android | desktop"
+      - name: entry_screen
+        description: "First screen or page viewed in the session"
+      - name: exit_screen
+        description: "Last screen or page viewed before session ended"
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: batch_id
+        description: "Ingestion batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_feature
+    description: "SCD Type 1 dimension for product event types and feature taxonomy. Natural key: EVENT_TYPE_ID + SOURCE_SYSTEM. No history — current state only. Used by FACT_USER_EVENT for feature adoption analysis. dbt composite model: Type 1 dimension; key feature_key is a hash of the business key (event_type_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_dim_event_type."
+    config:
+      meta:
+        dq:
+          key: feature_key
+          required: [feature_key, event_type_id, source_system]
+          dup_feed: [product_analytics, stg_dim_event_type]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: feature_key}
+    columns:
+      - name: feature_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: event_type_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "feature_key <> '-1'"}
+      - name: source_system
+        description: "Origin platform identifier (e.g. amplitude, mixpanel, heap)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "feature_key <> '-1'"}
+      - name: event_name
+        description: "Raw event name (e.g. page_viewed, feature_used)"
+      - name: feature_category
+        description: "Product area grouping: onboarding | core | billing | admin | sharing"
+      - name: display_name
+        description: "Friendly label for reporting dashboards"
+      - name: is_active
+        description: "FALSE if event has been deprecated or renamed"
+      - name: record_updated_timestamp
+        description: "Timestamp this row was last written by SP_LOAD"
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: dim_experiment
+    description: "Experiments (A/B and multivariate tests): hypothesis, primary metric, dates, traffic and outcome. dbt composite model: Type 1 dimension; key experiment_key is a hash of the business key (experiment_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_dim_experiment."
+    config:
+      meta:
+        dq:
+          key: experiment_key
+          required: [experiment_key, experiment_id]
+          ordered:
+          - [start_timestamp, end_timestamp]
+          dup_feed: [product_analytics, stg_dim_experiment]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: experiment_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_timestamp <= end_timestamp"}
+          config: {severity: warn}
+    columns:
+      - name: experiment_key
+        description: "Key of the experiment: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: experiment_id
+        description: "Business identifier of the experiment (A/B or multivariate test)."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "experiment_key <> '-1'"}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: experiment_name
+        description: "Name of the experiment."
+      - name: hypothesis
+        description: "What the experiment is expected to show."
+      - name: primary_metric
+        description: "Metric the experiment is judged on."
+      - name: experiment_type
+        description: "A/B, Multivariate, Feature Flag or Holdout."
+      - name: status
+        description: "Draft, Running, Stopped or Concluded."
+      - name: start_timestamp
+        description: "When users started to be assigned."
+      - name: end_timestamp
+        description: "When assignment stopped; empty while running."
+      - name: traffic_allocation_pct
+        description: "Share of eligible users included, 0 to 100."
+      - name: winning_variant
+        description: "Variant chosen when the experiment concluded."
+      - name: owner_name
+        description: "Person responsible for the experiment."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "System the row came from (for example NetSuite, SAP, Dynamics 365, Xero, QuickBooks, Sage)."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_experiment_assignment
+    description: "Experiment assignments: which variant each user saw, when, how often, and whether and for how much they converted. Feeds experiment results. dbt composite model: Fact; key experiment_assignment_key is a hash of the grain (experiment_id, user_id, source_system); feed INTEGRATED_DB.PRODUCT_ANALYTICS.stg_fact_experiment_assignment."
+    config:
+      meta:
+        dq:
+          key: experiment_assignment_key
+          required: [experiment_assignment_key, experiment_id, user_id]
+          non_negative: [exposure_count, conversion_value]
+          not_future: [assigned_timestamp]
+          ordered:
+          - [assigned_timestamp, conversion_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [product_analytics, stg_fact_experiment_assignment]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "assigned_timestamp <= conversion_timestamp"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: experiment_assignment_key
+        description: "Key of the experiment assignment: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: experiment_key
+        description: "Key of the experiment this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_experiment'), field: experiment_key}
+      - name: user_key
+        description: "Key of the product user this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product_user'), field: user_key}
+      - name: experiment_id
+        description: "Experiment the user was assigned in."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: user_id
+        description: "User assigned (matches user_id in the product user feed)."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: exposure_count
+        description: "Times the user saw the variant."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversion_value
+        description: "Value of the conversion, for revenue metrics."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: assigned_timestamp
+        description: "When the user was assigned."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: assigned_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: variant_name
+        description: "Variant the user saw."
+      - name: is_control
+        description: "True for the control variant."
+      - name: first_exposure_timestamp
+        description: "When the user first saw the variant."
+      - name: is_converted
+        description: "True when the user reached the primary metric's goal."
+      - name: conversion_timestamp
+        description: "When the user converted."
+      - name: platform
+        description: "Platform the user was assigned on."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "System the row came from (for example NetSuite, SAP, Dynamics 365, Xero, QuickBooks, Sage)."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_experiment_result
+    description: "Experiment results by experiment and variant: users, conversions, conversion rate, value per user, uplift against the control variant, a two-proportion z-score and significance at 95%. dbt composite model: table built by its own SQL; key experiment_result_key is a hash of the grain (experiment_key, variant_name); reads fact_experiment_assignment."
+    config:
+      meta:
+        dq:
+          key: experiment_result_key
+          required: [experiment_result_key, experiment_key, variant_name]
+          non_negative: [users, conversions]
+          ordered:
+          - [conversions, users]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "conversions <= users"}
+          config: {severity: warn}
+    columns:
+      - name: experiment_result_key
+        description: "Key of the row: one per experiment and variant."
+        data_tests: [unique, not_null]
+      - name: experiment_key
+        description: "Experiment the variant belongs to."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_experiment'), field: experiment_key}
+          - not_null:
+              config: {severity: warn}
+      - name: variant_name
+        description: "Name of the variant; Unknown when the assignments carry none."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: users
+        description: "Assignments to the variant."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversions
+        description: "Assignments to the variant that converted."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}

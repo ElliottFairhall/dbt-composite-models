@@ -1,0 +1,5 @@
+models:
+- fact_payment
+- fact_payment_dispute
+- fact_payment_transaction
+- fact_payout

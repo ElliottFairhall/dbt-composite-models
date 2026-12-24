@@ -1,0 +1,161 @@
+code_set,standard_value,description
+gl_account_type,Asset,Balance sheet: what the entity owns
+gl_account_type,Liability,Balance sheet: what the entity owes
+gl_account_type,Equity,Balance sheet: owners' share
+gl_account_type,Revenue,Profit and loss: income from sales
+gl_account_type,Income,Profit and loss: other income
+gl_account_type,Cost of Sales,Profit and loss: direct cost of what was sold
+gl_account_type,Expense,Profit and loss: operating costs
+gl_account_sub_type,Accounts Receivable,"Money customers owe; read by the aging report"
+gl_account_sub_type,Accounts Payable,"Money owed to suppliers; read by the aging report"
+gl_account_sub_type,COGS,"Cost of goods sold; read by the profit and loss report"
+scenario,Actual,Posted results
+scenario,Budget,The approved plan
+scenario,Forecast,The latest expected outcome
+stock_movement_type,Receipt,Goods received from a supplier
+stock_movement_type,Issue,Goods issued for internal use
+stock_movement_type,Sale,Goods issued to a customer
+stock_movement_type,Production Consumption,Components used in production
+stock_movement_type,Production Output,Finished goods made
+stock_movement_type,Transfer In,Received from another site
+stock_movement_type,Transfer Out,Sent to another site
+stock_movement_type,Customer Return,Returned by a customer
+stock_movement_type,Supplier Return,Returned to a supplier
+stock_movement_type,Adjustment,Quantity corrected
+stock_movement_type,Count,Quantity set by a stock count
+stock_movement_type,Write-off,"Stock lost, damaged or expired"
+order_channel,POS,Sold at a till or counter
+order_channel,Online,Sold through a website or app
+sales_channel,POS,"Sold at a till or counter; read by the store performance report"
+order_status,Cancelled,Order or line cancelled
+purchase_order_status,Closed,Fully received and closed
+purchase_order_status,Partially Received,Some lines received
+purchase_order_status,Cancelled,Cancelled before receipt
+subscription_status,active,Billing normally
+subscription_status,trialing,In a free trial
+subscription_status,past_due,Payment overdue
+subscription_status,canceled,Ended by the customer
+invoice_status,paid,Settled in full
+invoice_status,void,Cancelled invoice
+invoice_status,uncollectible,Written off as bad debt
+dunning_status,in_progress,Payment being chased
+dunning_status,recovered,Payment recovered
+dunning_status,failed,Payment not recovered
+ticket_status,Resolved,Answered and done
+ticket_status,Closed,Closed without further work
+ticket_priority,Urgent,Highest support priority
+ticket_priority,High,High support priority
+ticket_priority,Medium,Normal support priority
+ticket_priority,Low,Lowest support priority
+employment_status,Active,Currently employed
+membership_status,Active,Membership in force
+loyalty_activity_type,Earn,Points earned
+loyalty_activity_type,Redeem,Points spent
+loyalty_activity_type,Bonus,Points given as a bonus
+loyalty_activity_type,Tier Evaluation,Tier reviewed
+sales_activity_type,Call,Phone call
+sales_activity_type,Email,Email
+sales_activity_type,Meeting,Meeting
+call_result,Connected,The call was answered
+customer_lifecycle_stage,At-Risk,Likely to leave
+customer_lifecycle_stage,Churned,Has left
+customer_score_type,Churn,Churn risk score
+email_campaign_type,automated,Sent by a flow rather than by hand
+channel_group,Digital,Online marketing channels
+target_subtype,Monthly,A target for one month
+stock_status,Low Stock,Below the reorder level
+stock_status,Overstock,Above the maximum level
+application_stage,applied,Application received
+application_stage,screening,Being screened
+application_stage,phone_interview,Phone interview
+application_stage,technical,Technical interview
+application_stage,onsite,Final interview
+application_stage,offer,Offer made
+application_stage,hired,Hired
+application_stage,rejected,Rejected
+application_stage,withdrawn,Withdrawn by the candidate
+interview_status,completed,Interview held
+interview_status,no_show,Candidate did not attend
+interview_recommendation,strong_yes,Strong hire
+interview_recommendation,yes,Hire
+training_status,Completed,Training finished
+issue_type,bug,A defect
+issue_type,incident,A production incident
+issue_priority,critical,Highest engineering priority
+incident_severity,P1,Critical incident
+incident_severity,P2,Major incident
+incident_severity,P3,Minor incident
+incident_severity,P4,Low incident
+deployment_environment,production,The live environment
+deployment_status,success,Deployed successfully
+item_type,Stock,Held in inventory
+item_type,Non-stock,"Bought for use, not held in inventory"
+item_type,Service,Work or time rather than goods
+subscription_event_type,Started,A new subscription began
+subscription_event_type,Changed,"Plan, quantity or price changed"
+subscription_event_type,Cancelled,The subscription ended
+subscription_event_type,Reactivated,A cancelled subscription restarted
+work_order_status,Planned,"Created, not released to the floor"
+work_order_status,Released,Released and ready to start
+work_order_status,In Progress,Work under way
+work_order_status,Completed,"Finished, costs still open"
+work_order_status,Closed,Finished and costs settled
+work_order_status,Cancelled,Stopped before completion
+inspection_result,Pass,Met the standard
+inspection_result,Fail,Did not meet the standard
+inspection_result,Conditional,Accepted with conditions or a concession
+project_status,Proposed,"Bid or proposal, not yet won"
+project_status,Active,Work under way
+project_status,On Hold,Paused
+project_status,Completed,Delivered
+project_status,Cancelled,Stopped before delivery
+project_billing_type,Time and Materials,Billed on hours worked at agreed rates
+project_billing_type,Fixed Fee,One agreed fee for the scope
+project_billing_type,Retainer,Regular fee for an agreed level of service
+project_billing_type,Milestone,Billed as milestones are met
+project_billing_type,Non-Billable,Not billed to a client
+timesheet_status,Draft,Being filled in
+timesheet_status,Submitted,Waiting for approval
+timesheet_status,Approved,"Approved, not yet billed"
+timesheet_status,Rejected,Sent back for correction
+timesheet_status,Invoiced,Billed to the client
+milestone_status,Not Started,Not yet begun
+milestone_status,In Progress,Work under way
+milestone_status,Complete,Done and accepted
+milestone_status,Delayed,Past its due date or at risk
+contract_status,Draft,Being written
+contract_status,In Review,With legal or the counterparty
+contract_status,Active,Signed and in its term
+contract_status,Expired,Term ended
+contract_status,Terminated,Ended early
+contract_status,Renewed,Replaced by a renewal
+obligation_status,Open,Not yet due or not started
+obligation_status,In Progress,Being worked on
+obligation_status,Completed,Done
+obligation_status,Waived,Released by the other party
+obligation_status,Breached,Missed without being waived
+contract_event_type,Signed,Contract signed
+contract_event_type,Amended,Terms changed
+contract_event_type,Renewed,Term extended
+contract_event_type,Terminated,Ended early
+contract_event_type,Expired,Term ran out
+work_item_status,Not Started,Waiting in the backlog or to do list
+work_item_status,In Progress,Being worked on
+work_item_status,In Review,"Waiting for review, approval or testing"
+work_item_status,Blocked,Stopped by something else
+work_item_status,Done,Finished
+work_item_status,Cancelled,Dropped without being done
+work_priority,Low,Can wait
+work_priority,Medium,Normal priority
+work_priority,High,Do soon
+work_priority,Urgent,Do now
+work_item_type,Task,A piece of work
+work_item_type,Subtask,A step of a larger task
+work_item_type,Epic,A large body of work made of tasks
+work_item_type,Story,A deliverable described from the user's side
+work_item_type,Bug,A defect to fix
+work_item_type,Milestone,A point in time that matters
+sprint_status,Planned,Not started
+sprint_status,Active,Running
+sprint_status,Completed,Finished
+sprint_status,Cancelled,Stopped before the end

@@ -1,0 +1,12 @@
+product,price,batch
+" widget ",10,1
+gadget,20,1
+gadget,20,1
+gizmo,30,1
+widget,10,2
+gadget,20,2
+gadget,20,2
+gizmo,35,2
+widget,10,3
+gadget,20,3
+widget,10,4

@@ -1,0 +1,18 @@
+version: 2
+
+models:
+
+  - name: dt_resource_bookings_monthly
+    description: "Hours booked by month, project and booking status. Grain: one row per month_start_date, project_name, booking_status. Dynamic table in the reporting project; reads fact_resource_booking, dim_project."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period start date."
+      - name: project_name
+        description: "Display name of the project."
+      - name: booking_status
+        description: "Booking status."
+      - name: booked_hours
+        description: "Total booked hours."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

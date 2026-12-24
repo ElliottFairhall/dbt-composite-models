@@ -1,0 +1,272 @@
+version: 2
+
+models:
+  - name: fact_timesheet_entry
+    description: "Timesheet fact at entry grain (one person, one project, one day): hours, billable hours, rates, bill and cost amounts, approval and the invoice the time was billed on. Built when the sectors var is unset or lists professional_services. dbt composite model: Fact; key timesheet_entry_key is a hash of the grain (timesheet_entry_id); feed INTEGRATED_DB.WORKFORCE.stg_fact_timesheet_entry."
+    config:
+      meta:
+        dq:
+          key: timesheet_entry_key
+          required: [timesheet_entry_key, timesheet_entry_id]
+          non_negative: [hours, billable_hours, bill_rate, cost_rate, bill_amount, cost_amount]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_timesheet_entry]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "billable_hours <= hours"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: timesheet_entry_key
+        description: "Key of the timesheet entry: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: project_key
+        description: "Key of the project this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_work_management', 'dim_project')", field: project_key}
+      - name: approved_by_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: timesheet_entry_id
+        description: "Business identifier of the time entry: one person, one project, one day."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: hours
+        description: "Hours worked."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: billable_hours
+        description: "Hours that can be billed to the client."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bill_rate
+        description: "Hourly rate charged to the client."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: cost_rate
+        description: "Hourly cost of the person."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bill_amount
+        description: "Value of the billable hours at the bill rate."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: cost_amount
+        description: "Cost of the hours at the cost rate."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: work_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: non_billable_hours
+        description: "Calculated: (coalesce(f.hours, 0) - coalesce(f.billable_hours, 0))"
+      - name: is_approved
+        description: "Calculated: (f.entry_status in ('Approved', 'Invoiced'))"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: work_date
+        description: "Date the work was done."
+      - name: employee_id
+        description: "Employee who did the work (matches employee_id in the employee feed)."
+      - name: project_id
+        description: "Project the time is booked to (matches project_id in the project feed)."
+      - name: task_name
+        description: "Task, phase or work package."
+      - name: activity_type
+        description: "Delivery, Pre-Sales, Training, Admin or Leave."
+      - name: is_billable
+        description: "True when the entry is billable."
+      - name: currency_code
+        description: "Currency of the amounts (ISO 4217 code)."
+      - name: entry_status
+        description: "Draft, Submitted, Approved, Rejected or Invoiced; other values go through the timesheet_status code set."
+      - name: submitted_timestamp
+        description: "When the entry was submitted for approval."
+      - name: approved_by_id
+        description: "Employee who approved the entry (matches employee_id in the employee feed)."
+      - name: approved_timestamp
+        description: "When the entry was approved."
+      - name: invoice_id
+        description: "Invoice the time was billed on (matches invoice_id in the AR invoice feed)."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: work_item_key
+        description: "Key of the work item this row refers to; -1 when the record has not arrived."
+      - name: work_item_id
+        description: "Work item the time is booked to, when the time is tracked per task (matches work_item_id in the work item feed)."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_project_milestone
+    description: "Project milestone fact at milestone grain: due and completed dates, days late, progress and the amount billed on completion. Built when the sectors var is unset or lists professional_services. dbt composite model: Fact; key milestone_key is a hash of the grain (milestone_id); feed INTEGRATED_DB.WORKFORCE.stg_fact_project_milestone."
+    config:
+      meta:
+        dq:
+          key: milestone_key
+          required: [milestone_key, milestone_id]
+          non_negative: [billing_amount]
+          freshness: {column: load_timestamp}
+          dup_feed: [workforce, stg_fact_project_milestone]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: milestone_key
+        description: "Key of the project milestone: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: project_key
+        description: "Key of the project this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_work_management', 'dim_project')", field: project_key}
+      - name: owner_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: milestone_id
+        description: "Business identifier of the milestone or deliverable."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: billing_amount
+        description: "Amount billed on completion."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: due_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: project_id
+        description: "Project the milestone belongs to (matches project_id in the project feed)."
+      - name: milestone_name
+        description: "Name of the milestone."
+      - name: owner_employee_id
+        description: "Employee responsible for it (matches employee_id in the employee feed)."
+      - name: due_date
+        description: "Date the milestone is due."
+      - name: completed_date
+        description: "Date it was completed; empty while open."
+      - name: status
+        description: "Not Started, In Progress, Complete or Delayed; other values go through the milestone_status code set."
+      - name: percent_complete
+        description: "Progress, 0 to 100."
+      - name: is_billing_milestone
+        description: "True when completing it triggers an invoice."
+      - name: currency_code
+        description: "Currency of the billing amount (ISO 4217 code)."
+      - name: invoice_id
+        description: "Invoice raised for the milestone (matches invoice_id in the AR invoice feed)."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_utilization_monthly
+    description: "Utilisation by month and employee: hours, billable hours, non-billable hours, the share of logged hours that were billable, and bill and cost amounts, from approved and invoiced time. Utilisation here is billable over logged hours; divide by contracted hours in your own report if you need capacity-based utilisation. Built when the sectors var is unset or lists professional_services. dbt composite model: table built by its own SQL; key utilization_key is a hash of the grain (month_start_date, employee_key); reads fact_timesheet_entry."
+    config:
+      meta:
+        dq:
+          key: utilization_key
+          required: [utilization_key, month_start_date, employee_key]
+          non_negative: [total_hours, billable_hours, non_billable_hours, bill_amount, cost_amount]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: utilization_key
+        description: "Key of the row: one per month and employee."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: employee_key
+        description: "Employee whose time is summarised."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: total_hours
+        description: "Hours on approved or invoiced timesheet entries."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: billable_hours
+        description: "Billable part of those hours."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: non_billable_hours
+        description: "Total hours less billable hours."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bill_amount
+        description: "Amount chargeable for the entries."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: cost_amount
+        description: "Cost of the entries."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}

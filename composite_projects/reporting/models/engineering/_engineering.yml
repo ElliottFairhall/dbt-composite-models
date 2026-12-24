@@ -1,0 +1,150 @@
+version: 2
+
+models:
+
+  - name: dt_dora_metrics_weekly
+    description: "The four DORA delivery measures by week and team, for watching delivery more closely than the monthly report. Grain: one row per week_start, team_name, source_system. Dynamic table in the reporting project; reads dim_repository, fact_deployment, fact_pull_request, fact_issue."
+    columns:
+      - name: week_start
+        description: "Week start."
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: total_deployments
+        description: "Total deployments, or 0 when empty."
+      - name: successful_prod_deploys
+        description: "Successful prod deploys, or 0 when empty."
+      - name: failed_prod_deploys
+        description: "Failed prod deploys, or 0 when empty."
+      - name: rollback_count
+        description: "Rollback count, or 0 when empty."
+      - name: change_failure_rate_pct
+        description: "0 when (successful prod deploys plus failed prod deploys) is 0 and not (failed prod deploys is empty), otherwise failed prod deploys divided by (successful prod deploys plus failed prod deploys) multiplied by 100."
+      - name: avg_lead_time_hours
+        description: "Average pr cycle time hours."
+      - name: avg_time_to_first_review_hours
+        description: "Average time to first review hours."
+      - name: prs_merged
+        description: "Prs merged, or 0 when empty."
+      - name: incident_count
+        description: "Incident count, or 0 when empty."
+      - name: avg_mttr_hours
+        description: "Average mttr hours."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_sprint_velocity
+    description: "Delivery by sprint: committed against completed story points, bugs raised and resolved, and cycle times. Grain: one row per sprint_id, source_system, team_name. Dynamic table in the reporting project; reads dim_repository, fact_issue."
+    columns:
+      - name: sprint_id
+        description: "Sprint or iteration identifier"
+      - name: sprint_name
+        description: "Sprint display name"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: sprint_start_date
+        description: "Sprint start date."
+      - name: sprint_end_date
+        description: "Sprint end date."
+      - name: total_issues
+        description: "Total issues."
+      - name: committed_points
+        description: "Committed points."
+      - name: completed_points
+        description: "Completed points."
+      - name: resolved_count
+        description: "Resolved count."
+      - name: bug_count
+        description: "Bug count."
+      - name: bugs_resolved
+        description: "Bugs resolved."
+      - name: completion_rate_pct
+        description: "0 when committed points is 0 and not (completed points is empty), otherwise completed points divided by committed points multiplied by 100."
+      - name: bug_ratio_pct
+        description: "0 when total issues is 0 and not (bug count is empty), otherwise bug count divided by total issues multiplied by 100."
+      - name: avg_cycle_time_days
+        description: "Average cycle time days."
+      - name: avg_bug_cycle_time_days
+        description: "Average bug cycle time days."
+      - name: record_updated_timestamp
+        description: "Timestamp this row was last written by SP_LOAD"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_engineering_team_scorecard
+    description: "Overall scorecard of each engineering team: pull requests, deployments, change failure rate, open bugs, incidents and time to restore. Grain: one row per team_name, source_system. View in the reporting project; reads dim_repository, fact_pull_request, fact_deployment, fact_issue."
+    columns:
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: total_prs
+        description: "Total prs, or 0 when empty."
+      - name: prs_merged
+        description: "Prs merged, or 0 when empty."
+      - name: avg_cycle_time_hours
+        description: "Average cycle time hours."
+      - name: avg_time_to_first_review_hours
+        description: "Average time to first review hours."
+      - name: prod_deployments
+        description: "Prod deployments, or 0 when empty."
+      - name: change_failure_rate_pct
+        description: "0 when prod deployments is 0 and not (prod failures is empty), otherwise prod failures divided by prod deployments multiplied by 100."
+      - name: rollbacks
+        description: "Rollbacks, or 0 when empty."
+      - name: open_bugs
+        description: "Open bugs, or 0 when empty."
+      - name: incidents
+        description: "Incidents, or 0 when empty."
+      - name: avg_mttr_hours
+        description: "Average mttr hours."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_service_incidents_monthly
+    description: "Incidents by service and severity each month: how many, how many are still open, average minutes to resolve, and how many met their target. Grain: one row per month_start_date, service_name, severity. Dynamic table in the reporting project; reads fact_incident, dim_service."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of detected at."
+      - name: service_name
+        description: "Service name."
+      - name: severity
+        description: "Severity."
+      - name: incident_count
+        description: "Number of rows."
+      - name: open_count
+        description: "Total 1 when resolved at is empty, otherwise 0."
+      - name: avg_minutes_to_resolve
+        description: "Average minutes to resolve."
+      - name: within_target_count
+        description: "Total 1 when minutes to resolve is resolution target minutes or below, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_build_health_monthly
+    description: "Monthly build health by repository: builds run, builds failed and tests failed. Grain: one row per month_start_date, repo_name. Dynamic table in the reporting project; reads fact_build_run, dim_repository."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of run started at."
+      - name: repo_name
+        description: "Repository name"
+      - name: run_count
+        description: "Number of rows."
+      - name: failed_run_count
+        description: "Total 1 when None is 'failed', otherwise 0."
+      - name: failed_test_count
+        description: "Total failed test count."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

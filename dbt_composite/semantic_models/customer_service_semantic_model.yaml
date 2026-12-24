@@ -1,0 +1,136 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/CUSTOMER_SERVICE/V064__semantic_models/customer_service_semantic_model.yaml
+name: customer_service_semantic_model
+description: Semantic model for Customer Service domain, covering support tickets and agent performance.
+tables:
+- name: tickets
+  description: Support tickets and their status.
+  base_table:
+    database: MODELS_DB
+    schema: CUSTOMER_SERVICE
+    table: FACT_SUPPORT_TICKET
+  primary_key:
+    columns:
+    - SUPPORT_TICKET_KEY
+  time_dimensions:
+  - name: created_at
+    expr: CREATED_TIMESTAMP
+    data_type: TIMESTAMP
+  - name: solved_at
+    expr: SOLVED_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: ticket_id
+    expr: TICKET_ID
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+    sample_values:
+    - New
+    - Open
+    - Pending
+    - Solved
+    - Closed
+  - name: priority
+    expr: PRIORITY
+    data_type: VARCHAR
+    sample_values:
+    - Low
+    - Normal
+    - High
+    - Urgent
+  - name: channel
+    expr: CHANNEL
+    data_type: VARCHAR
+    sample_values:
+    - Email
+    - Chat
+    - Phone
+    - Web Form
+  - name: agent_key
+    expr: ASSIGNED_AGENT_KEY
+    data_type: VARCHAR
+  - name: is_escalated
+    expr: IS_ESCALATED
+    data_type: BOOLEAN
+  facts:
+  - name: resolution_time_hours
+    expr: TIME_TO_RESOLUTION_HOURS
+    data_type: NUMBER
+  - name: csat_score
+    expr: CSAT_SCORE
+    data_type: NUMBER
+  - name: reopen_count
+    expr: REOPEN_COUNT
+    data_type: NUMBER
+  - name: agent_touches
+    expr: AGENT_TOUCH_COUNT
+    data_type: NUMBER
+  metrics:
+  - name: total_tickets
+    expr: COUNT(*)
+    description: Total number of tickets created.
+    synonyms:
+    - case_volume
+    - issue_count
+  - name: avg_resolution_time
+    expr: AVG(resolution_time_hours)
+    description: Average time to resolve a ticket in hours.
+    synonyms:
+    - mean_time_to_resolve
+    - mttr
+  - name: avg_csat
+    expr: AVG(csat_score)
+    description: Average Customer Satisfaction score.
+    synonyms:
+    - customer_satisfaction
+  - name: first_contact_resolution_rate
+    expr: AVG(CASE WHEN COALESCE(reopen_count, 0) = 0 AND COALESCE(agent_touches, 0) <= 1 THEN 1 ELSE 0 END)
+    description: "Share of tickets handled with one agent touch and never reopened; filter on solved tickets."
+    synonyms:
+    - fcr
+  - name: reopen_rate
+    expr: AVG(CASE WHEN COALESCE(reopen_count, 0) > 0 THEN 1 ELSE 0 END)
+    description: "Share of tickets reopened."
+  - name: escalation_rate
+    expr: AVG(CASE WHEN is_escalated THEN 1 ELSE 0 END)
+    description: "Share of tickets escalated."
+  - name: csat_satisfied_share
+    expr: SUM(CASE WHEN csat_score >= 4 THEN 1 ELSE 0 END) / NULLIF(COUNT(csat_score), 0)
+    description: "Share of CSAT answers of 4 or 5."
+    synonyms:
+    - csat
+- name: agents
+  description: Support agent attributes.
+  base_table:
+    database: MODELS_DB
+    schema: CUSTOMER_SERVICE
+    table: DIM_AGENT
+  primary_key:
+    columns:
+    - AGENT_KEY
+  dimensions:
+  - name: agent_key
+    expr: AGENT_KEY
+    data_type: VARCHAR
+  - name: agent_name
+    expr: AGENT_NAME
+    data_type: VARCHAR
+  - name: team
+    expr: TEAM_NAME
+    data_type: VARCHAR
+    sample_values:
+    - Tier 1 Support
+    - Tier 2 Support
+    - Billing
+    - Technical
+relationships:
+- name: tickets_to_agents
+  left_table: tickets
+  right_table: agents
+  relationship_columns:
+  - left_column: agent_key
+    right_column: agent_key
+  relationship_type: many_to_one
+  join_type: left_outer

@@ -1,0 +1,89 @@
+models:
+  - name: ods_customer
+    description: SCD Type 2 history of customers. One row per version.
+    columns:
+      - name: row_key
+        data_tests: [not_null]
+      - name: hash_diff
+        data_tests: [not_null]
+      - name: valid_from
+        data_tests: [not_null]
+      - name: valid_to
+        data_tests: [not_null]
+      - name: is_current
+        data_tests: [not_null]
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_customer')
+      - scd2_no_untrimmed_strings:
+          arguments:
+            exclude: [row_key, hash_diff]
+      - no_all_null_columns:
+          arguments:
+            exclude: [phone]   # drift-demo column, null until the with_phone batch
+          config:
+            severity: warn
+
+  - name: ods_product
+    description: SCD Type 2 history of products from a keyless full-snapshot feed. Rows missing from a snapshot are closed.
+    columns:
+      - name: row_key
+        data_tests: [not_null]
+      - name: valid_from
+        data_tests: [not_null]
+    data_tests:
+      - scd2_one_current_row:
+          arguments:
+            allow_no_current: true
+      - scd2_valid_range
+      - scd2_contiguous_history:
+          arguments:
+            allow_gaps: true
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_product')
+      - scd2_no_untrimmed_strings:
+          arguments:
+            exclude: [row_key, hash_diff]
+
+  - name: ods_account_t1
+    description: Type 2 on name and tier, Type 1 (overwrite) on email.
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_account_t1')
+      - scd2_no_untrimmed_strings:
+          arguments:
+            exclude: [row_key, hash_diff]
+      - scd2_no_invisible_chars
+      - no_all_null_columns:
+          config:
+            severity: warn
+
+  - name: ods_account_hist
+    description: Rebuild mode - holds every version, including late rows and intermediate versions.
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_history_matches_stage:
+          arguments:
+            stage: ref('stg_account_hist')
+      - scd2_no_invisible_chars
+
+  - name: ods_account_epoch
+    description: Same as ods_account_t1 but the first load starts at an explicit initial_valid_from.
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_account_t1')

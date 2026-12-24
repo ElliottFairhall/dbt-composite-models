@@ -1,0 +1,1244 @@
+version: 2
+
+models:
+
+  - name: dt_billing_health_daily
+    description: "Daily health of invoicing and collection: how much was billed, collected and is still outstanding, how many invoices are paid, overdue or in dunning (chasing for payment), and the rates derived from them. Grain: one row per report_date, currency. Dynamic table in the reporting project; reads fact_invoice."
+    columns:
+      - name: report_date
+        description: "Report date."
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: total_invoices
+        description: "Total invoices."
+      - name: total_amount_due
+        description: "Total amount due."
+      - name: total_amount_collected
+        description: "Total amount collected."
+      - name: total_outstanding
+        description: "Outstanding amount."
+      - name: paid_invoices
+        description: "Paid invoices."
+      - name: overdue_invoices
+        description: "Overdue invoices."
+      - name: voided_invoices
+        description: "Voided invoices."
+      - name: uncollectible_invoices
+        description: "Uncollectible invoices."
+      - name: in_dunning
+        description: "In dunning."
+      - name: dunning_recovered
+        description: "Dunning recovered."
+      - name: dunning_failed
+        description: "Dunning failed."
+      - name: avg_payment_attempts
+        description: "Average payment attempts."
+      - name: max_payment_attempts
+        description: "Max payment attempts."
+      - name: payment_success_rate
+        description: "0 when None is 0 and not (paid invoices is empty), otherwise paid invoices divided by payable invoices (empty when that is zero)."
+      - name: overdue_rate
+        description: "0 when None is 0 and not (overdue invoices is empty), otherwise overdue invoices divided by payable invoices (empty when that is zero)."
+      - name: dunning_recovery_rate
+        description: "0 when None is 0 and not (dunning recovered is empty), otherwise dunning recovered divided by in dunning plus dunning recovered plus dunning failed (empty when that is zero)."
+      - name: payment_success_rate_pct
+        description: "0 when None is 0 and not (paid invoices is empty), otherwise paid invoices divided by payable invoices (empty when that is zero) multiplied by 100, rounded."
+      - name: overdue_rate_pct
+        description: "0 when None is 0 and not (overdue invoices is empty), otherwise overdue invoices divided by payable invoices (empty when that is zero) multiplied by 100, rounded."
+      - name: dunning_recovery_rate_pct
+        description: "0 when None is 0 and not (dunning recovered is empty), otherwise dunning recovered divided by in dunning plus dunning recovered plus dunning failed (empty when that is zero) multiplied by 100, rounded."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_customer_loyalty_daily
+    description: "Daily view of the loyalty programme: points earned and redeemed, qualifying spend, active members, tier changes, and customers scored for churn risk. Grain: one row per report_date. Dynamic table in the reporting project; reads dim_membership, fact_membership_activity, fact_customer_score."
+    columns:
+      - name: report_date
+        description: "Report date, or report date when empty."
+      - name: total_points_earned
+        description: "0 when total points earned is empty, otherwise total points earned."
+      - name: total_points_redeemed
+        description: "0 when total points redeemed is empty, otherwise total points redeemed."
+      - name: net_points_issued
+        description: "0 when total points earned is empty, otherwise total points earned less 0 when total points redeemed is empty, otherwise total points redeemed."
+      - name: total_qualifying_spend
+        description: "0 when total qualifying spend is empty, otherwise total qualifying spend."
+      - name: total_activity_value
+        description: "0 when total activity value is empty, otherwise total activity value."
+      - name: active_loyalty_customers
+        description: "0 when active loyalty customers is empty, otherwise active loyalty customers."
+      - name: tier_change_count
+        description: "0 when tier change count is empty, otherwise tier change count."
+      - name: tier_upgrade_count
+        description: "0 when tier upgrade count is empty, otherwise tier upgrade count."
+      - name: tier_downgrade_count
+        description: "0 when tier downgrade count is empty, otherwise tier downgrade count."
+      - name: churn_scored_customers
+        description: "0 when scored customers is empty, otherwise scored customers."
+      - name: high_churn_risk_count
+        description: "0 when high churn risk count is empty, otherwise high churn risk count."
+      - name: medium_churn_risk_count
+        description: "0 when medium churn risk count is empty, otherwise medium churn risk count."
+      - name: low_churn_risk_count
+        description: "0 when low churn risk count is empty, otherwise low churn risk count."
+      - name: actionable_customers
+        description: "0 when actionable customers is empty, otherwise actionable customers."
+      - name: avg_churn_score
+        description: "Average churn score."
+      - name: high_churn_risk_rate
+        description: "0 when scored customers is 0 and not (high churn risk count is empty), otherwise high churn risk count divided by scored customers."
+      - name: points_redemption_rate
+        description: "0 when total points earned is 0 and not (total points redeemed is empty), otherwise total points redeemed divided by total points earned."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_dora_metrics_monthly
+    description: "The four DORA delivery measures by month and team: deployment frequency, lead time for changes, change failure rate and time to restore service, with the pull requests and incidents behind them. Grain: one row per report_month, team_name, source_system. Dynamic table in the reporting project; reads dim_repository, fact_deployment, fact_pull_request, fact_issue."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: prod_deployments
+        description: "Prod deployments, or 0 when empty."
+      - name: prod_success
+        description: "Prod success, or 0 when empty."
+      - name: prod_failures
+        description: "Prod failures, or 0 when empty."
+      - name: rollbacks
+        description: "Rollbacks, or 0 when empty."
+      - name: change_failure_rate_pct
+        description: "0 when prod deployments is 0 and not (prod failures is empty), otherwise prod failures divided by prod deployments multiplied by 100."
+      - name: lead_time_p50_hours
+        description: "Lead time p50 hours."
+      - name: lead_time_p75_hours
+        description: "Lead time p75 hours."
+      - name: lead_time_p90_hours
+        description: "Lead time p90 hours."
+      - name: prs_merged
+        description: "Prs merged, or 0 when empty."
+      - name: incidents_resolved
+        description: "Incidents resolved, or 0 when empty."
+      - name: mttr_hours
+        description: "Mttr hours."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ecommerce_sales_daily
+    description: "Daily online sales: gross sales, orders, average order value, web sessions, conversion rate and cart abandonment. Grain: one row per report_date. Dynamic table in the reporting project; reads fact_order, fact_web_session, fact_abandoned_cart."
+    columns:
+      - name: report_date
+        description: "Report date, or report date / report date when empty."
+      - name: gross_sales
+        description: "0 when gross sales is empty, otherwise gross sales."
+      - name: total_orders
+        description: "0 when total orders is empty, otherwise total orders."
+      - name: aov
+        description: "0 when total orders is 0 and not (gross sales is empty), otherwise gross sales divided by total orders."
+      - name: total_sessions
+        description: "0 when total sessions is empty, otherwise total sessions."
+      - name: conversion_rate
+        description: "0 when total sessions is 0 and not (total orders is empty), otherwise total orders divided by total sessions."
+      - name: abandoned_carts
+        description: "0 when abandoned carts is empty, otherwise abandoned carts."
+      - name: cart_abandonment_rate
+        description: "0 when (abandoned carts plus 0 when total orders is empty, otherwise total orders) is 0 and not (abandoned carts is empty), otherwise abandoned carts divided by (abandoned carts plus 0 when total orders is empty, otherwise total orders)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_email_campaign_daily
+    description: "Performance of each email campaign by send day: sends, deliveries, opens, clicks, unsubscribes, bounces, conversions and revenue, with the rates derived from them. Grain: one row per send_date, source_system, campaign_name, list_name. Dynamic table in the reporting project; reads fact_email_campaign_daily, dim_email_list, dim_email_campaign."
+    columns:
+      - name: send_date
+        description: "Date the messages were sent."
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_type
+        description: "regular | automated | ab_test | rss | plaintext"
+      - name: from_email
+        description: "Sender email address"
+      - name: template_name
+        description: "Email template name"
+      - name: is_ab_test
+        description: "True if A/B or multivariate test"
+      - name: list_name
+        description: "Mailing list or audience name"
+      - name: sends
+        description: "Messages sent, counting one per message and recipient."
+      - name: deliveries
+        description: "Messages delivered."
+      - name: unique_opens
+        description: "Messages opened at least once; the same figure as opens."
+      - name: unique_clicks
+        description: "Messages clicked at least once; the same figure as clicks."
+      - name: unsubscribes
+        description: "Messages whose recipient unsubscribed."
+      - name: bounces
+        description: "Messages that bounced."
+      - name: hard_bounces
+        description: "Messages that bounced permanently."
+      - name: spam_complaints
+        description: "Messages reported as spam."
+      - name: conversions
+        description: "Messages with an order attributed to them."
+      - name: revenue_attributed
+        description: "Revenue attributed."
+      - name: open_rate
+        description: "Unique opens / Deliveries"
+      - name: click_rate
+        description: "Unique clicks / Deliveries"
+      - name: click_to_open_rate
+        description: "Unique clicks / Unique opens"
+      - name: unsubscribe_rate
+        description: "Unsubscribes / Deliveries"
+      - name: bounce_rate
+        description: "Bounces / Sends"
+      - name: spam_rate
+        description: "Spam complaints / Deliveries"
+      - name: revenue_per_email
+        description: "Revenue attributed / Deliveries"
+      - name: prior_open_rate
+        description: "Prior open rate."
+      - name: prior_revenue_per_email
+        description: "Prior revenue per email."
+      - name: rpe_change
+        description: "Revenue per email less prior revenue per email when not (prior revenue per email is empty), otherwise empty."
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_email_list_health_daily
+    description: "Daily snapshot of each email list: subscribers, net change, new subscribers, unsubscribes, bounces and spam complaints, with a health rating. Grain: one row per snapshot_date, source_system, list_name. Dynamic table in the reporting project; reads dim_email_list, fact_list_snapshot_daily."
+    columns:
+      - name: snapshot_date
+        description: "Snapshot date (natural key component)"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: list_name
+        description: "Mailing list or audience name"
+      - name: list_type
+        description: "list | segment | tag | audience | contact_group"
+      - name: is_double_opt_in
+        description: "True if double opt-in is required"
+      - name: total_subscribers
+        description: "Total subscriber count at end of day"
+      - name: prior_total_subscribers
+        description: "Prior total subscribers."
+      - name: net_subscriber_change
+        description: "NEW_SUBSCRIBERS - UNSUBSCRIBES - BOUNCES - CLEANED_COUNT"
+      - name: new_subscribers
+        description: "New subscribers gained since previous snapshot"
+      - name: unsubscribes
+        description: "Unsubscribes since previous snapshot"
+      - name: bounces
+        description: "Hard bounces removed since previous snapshot"
+      - name: spam_complaints
+        description: "Spam complaints since previous snapshot"
+      - name: cleaned_count
+        description: "Cleaned/suppressed addresses since previous snapshot"
+      - name: growth_rate_pct
+        description: "0 when prior total subscribers, or total subscribers when empty is 0 and not (net subscriber change is empty), otherwise net subscriber change divided by prior total subscribers, or total subscribers when empty multiplied by 100."
+      - name: unsubscribe_rate_pct
+        description: "0 when prior total subscribers, or total subscribers when empty is 0 and not (unsubscribes is empty), otherwise unsubscribes divided by prior total subscribers, or total subscribers when empty multiplied by 100."
+      - name: bounce_rate_pct
+        description: "0 when prior total subscribers, or total subscribers when empty is 0 and not (bounces is empty), otherwise bounces divided by prior total subscribers, or total subscribers when empty multiplied by 100."
+      - name: spam_rate_pct
+        description: "0 when prior total subscribers, or total subscribers when empty is 0 and not (spam complaints is empty), otherwise spam complaints divided by prior total subscribers, or total subscribers when empty multiplied by 100."
+      - name: health_rating
+        description: "Rating of the day: 'poor' when unsubscribes, bounces and spam complaints together exceed 5% of the previous day's subscribers (the day's own subscribers when there is no previous day), 'fair' when they exceed 2%, otherwise 'good'."
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_email_programme_monthly
+    description: "Email programme totals by month and campaign type, with each type's share of sends and revenue. Grain: one row per month_start, source_system, campaign_type. Dynamic table in the reporting project; reads fact_email_campaign_daily, dim_email_campaign."
+    columns:
+      - name: month_start
+        description: "Month start."
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: campaign_type
+        description: "regular | automated | ab_test | rss | plaintext"
+      - name: campaigns_run
+        description: "Campaigns run."
+      - name: sends
+        description: "Messages sent, counting one per message and recipient."
+      - name: deliveries
+        description: "Messages delivered."
+      - name: unique_opens
+        description: "Messages opened at least once; the same figure as opens."
+      - name: unique_clicks
+        description: "Messages clicked at least once; the same figure as clicks."
+      - name: unsubscribes
+        description: "Messages whose recipient unsubscribed."
+      - name: bounces
+        description: "Messages that bounced."
+      - name: hard_bounces
+        description: "Messages that bounced permanently."
+      - name: spam_complaints
+        description: "Messages reported as spam."
+      - name: conversions
+        description: "Messages with an order attributed to them."
+      - name: revenue_attributed
+        description: "Revenue attributed."
+      - name: open_rate
+        description: "0 when deliveries is 0 and not (unique opens is empty), otherwise unique opens divided by deliveries."
+      - name: click_rate
+        description: "0 when deliveries is 0 and not (unique clicks is empty), otherwise unique clicks divided by deliveries."
+      - name: click_to_open_rate
+        description: "0 when unique opens is 0 and not (unique clicks is empty), otherwise unique clicks divided by unique opens."
+      - name: unsubscribe_rate
+        description: "0 when deliveries is 0 and not (unsubscribes is empty), otherwise unsubscribes divided by deliveries."
+      - name: bounce_rate
+        description: "0 when sends is 0 and not (bounces is empty), otherwise bounces divided by sends."
+      - name: revenue_per_email
+        description: "0 when deliveries is 0 and not (revenue attributed is empty), otherwise revenue attributed divided by deliveries."
+      - name: send_share_pct
+        description: "0 when total sends is 0 and not (sends is empty), otherwise sends divided by total sends multiplied by 100."
+      - name: revenue_share_pct
+        description: "0 when total revenue is 0 and not (revenue attributed is empty), otherwise revenue attributed divided by total revenue multiplied by 100."
+      - name: total_sends
+        description: "Total sends."
+      - name: total_revenue
+        description: "Total revenue."
+      - name: record_updated_timestamp
+        description: "ETL load timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_engineering_velocity_daily
+    description: "Daily engineering throughput by team: pull requests opened and merged, review and cycle times, lines changed, and deployments with their successes and failures. Grain: one row per activity_date, team_name, source_system. Dynamic table in the reporting project; reads dim_repository, fact_pull_request, fact_deployment."
+    columns:
+      - name: activity_date
+        description: "Activity date, or activity date when empty."
+      - name: team_name
+        description: "Team name, or team name when empty."
+      - name: source_system
+        description: "Source system, or source system when empty."
+      - name: total_prs
+        description: "Total prs, or 0 when empty."
+      - name: prs_merged
+        description: "Prs merged, or 0 when empty."
+      - name: avg_merge_cycle_time_hours
+        description: "Average merge cycle time hours."
+      - name: avg_time_to_first_review_hours
+        description: "Average time to first review hours."
+      - name: total_lines_changed
+        description: "Total lines changed, or 0 when empty."
+      - name: total_deployments
+        description: "Total deployments, or 0 when empty."
+      - name: prod_deployments
+        description: "Prod deployments, or 0 when empty."
+      - name: prod_success
+        description: "Prod success, or 0 when empty."
+      - name: prod_failures
+        description: "Prod failures, or 0 when empty."
+      - name: change_failure_rate_pct
+        description: "0 when prod deployments is 0 and not (prod failures is empty), otherwise prod failures divided by prod deployments multiplied by 100."
+      - name: rollbacks
+        description: "Rollbacks, or 0 when empty."
+      - name: record_updated_timestamp
+        description: "Highest of record updated timestamp, or record updated timestamp when empty and record updated timestamp, or record updated timestamp when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_feature_adoption_monthly
+    description: "How each product feature is used each month: events, unique users, monthly active users, the share of users who used it, and growth on the previous month. Grain: one row per report_month, feature_key, event_name, plan_tier, source_system. Dynamic table in the reporting project; reads dim_feature, fact_user_event, dim_product_user."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: feature_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+      - name: event_name
+        description: "Raw event name (e.g. page_viewed, feature_used)"
+      - name: feature_category
+        description: "Product area grouping: onboarding | core | billing | admin | sharing"
+      - name: display_name
+        description: "Friendly label for reporting dashboards"
+      - name: plan_tier
+        description: "Subscription plan tier: free | starter | professional | enterprise"
+      - name: source_system
+        description: "Origin platform identifier (e.g. amplitude, mixpanel, heap)"
+      - name: event_count
+        description: "Event count."
+      - name: unique_users
+        description: "Unique users."
+      - name: mau
+        description: "Mau."
+      - name: feature_penetration_pct
+        description: "0 when mau is 0 and not (unique users is empty), otherwise unique users divided by mau multiplied by 100."
+      - name: prior_month_unique_users
+        description: "Unique users."
+      - name: adoption_growth_pct
+        description: "0 when unique users is 0 and not ((unique users less unique users) is empty), otherwise (unique users less unique users) divided by unique users multiplied by 100."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_finance_pl_monthly
+    description: "Monthly profit and loss: revenue, cost of goods sold, gross profit, operating expenses, other income, net income and gross margin. Grain: one row per report_month. Dynamic table in the reporting project; reads fact_general_ledger, dim_gl_account."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: total_revenue
+        description: "Revenue for the month. The ledger holds income as a credit (negative), so the sign is reversed here to show it as a positive figure."
+      - name: total_cogs
+        description: "Total cogs."
+      - name: gross_profit
+        description: "Total revenue less total cogs."
+      - name: total_opex
+        description: "Total opex."
+      - name: other_income
+        description: "Other income."
+      - name: net_income
+        description: "Total revenue less total cogs less total opex plus other income."
+      - name: gross_margin_pct
+        description: "0 when total revenue is 0 and not ((total revenue less total cogs) is empty), otherwise (total revenue less total cogs) divided by total revenue."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_hiring_funnel_daily
+    description: "Daily hiring funnel by department: applications reaching each stage from screen to hire, and the conversion between stages. Grain: one row per activity_date, department. Dynamic table in the reporting project; reads dim_job_opening, fact_application."
+    columns:
+      - name: activity_date
+        description: "Activity date."
+      - name: department
+        description: "Hiring department"
+      - name: total_applications
+        description: "Total applications."
+      - name: reached_screen
+        description: "Reached screen."
+      - name: reached_phone
+        description: "Reached phone."
+      - name: reached_technical
+        description: "Reached technical."
+      - name: reached_onsite
+        description: "Reached onsite."
+      - name: received_offer
+        description: "Received offer."
+      - name: hired
+        description: "Hired."
+      - name: rejected
+        description: "Rejected."
+      - name: withdrawn
+        description: "Withdrawn."
+      - name: screen_conversion_pct
+        description: "Reached screen divided by total applications (empty when that is zero) multiplied by 100."
+      - name: phone_conversion_pct
+        description: "Reached phone divided by reached screen (empty when that is zero) multiplied by 100."
+      - name: technical_conversion_pct
+        description: "Reached technical divided by reached phone (empty when that is zero) multiplied by 100."
+      - name: onsite_conversion_pct
+        description: "Reached onsite divided by reached technical (empty when that is zero) multiplied by 100."
+      - name: offer_conversion_pct
+        description: "Received offer divided by reached onsite (empty when that is zero) multiplied by 100."
+      - name: offer_accept_rate_pct
+        description: "Hired divided by received offer (empty when that is zero) multiplied by 100."
+      - name: overall_conversion_pct
+        description: "Hired divided by total applications (empty when that is zero) multiplied by 100."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_incident_metrics_monthly
+    description: "Incidents by month and team: counts by priority, how many are resolved or open, resolution rate and mean time to restore, with growth on the previous month. Grain: one row per report_month, team_name, source_system. Dynamic table in the reporting project; reads dim_repository, fact_issue."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: total_incidents
+        description: "Total incidents."
+      - name: p1_count
+        description: "P1 count."
+      - name: p2_count
+        description: "P2 count."
+      - name: p3_count
+        description: "P3 count."
+      - name: p4_count
+        description: "P4 count."
+      - name: resolved_count
+        description: "Resolved count."
+      - name: open_incidents
+        description: "Total incidents less resolved count."
+      - name: resolution_rate_pct
+        description: "0 when total incidents is 0 and not (resolved count is empty), otherwise resolved count divided by total incidents multiplied by 100."
+      - name: mttr_hours
+        description: "Mttr hours."
+      - name: mttr_p1p2_hours
+        description: "Mttr p1p2 hours."
+      - name: prior_month_incidents
+        description: "Total incidents."
+      - name: incident_growth_pct
+        description: "0 when total incidents is 0 and not ((total incidents less total incidents) is empty), otherwise (total incidents less total incidents) divided by total incidents multiplied by 100."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_inventory_health_daily
+    description: "Daily stock position of each product across its locations: quantity and value on hand, sold, received and wasted, locations out of stock or below reorder point, and days of supply. Grain: one row per report_date, product_key. Dynamic table in the reporting project; reads fact_inventory, dim_product."
+    columns:
+      - name: report_date
+        description: "Report date."
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product display name"
+      - name: product_type
+        description: "Type (Food, Beverage, Alcohol, Merchandise, Combo)"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: price_tier
+        description: "Price positioning"
+      - name: product_is_active
+        description: "Product is active."
+      - name: location_count
+        description: "Location count."
+      - name: total_ending_qty
+        description: "Total ending quantity."
+      - name: total_ending_value
+        description: "Total ending value."
+      - name: total_sold_qty
+        description: "Total sold quantity."
+      - name: total_received_qty
+        description: "Total received quantity."
+      - name: total_waste_qty
+        description: "Total waste quantity."
+      - name: out_of_stock_locations
+        description: "Out of stock locations."
+      - name: below_reorder_locations
+        description: "Below reorder locations."
+      - name: low_stock_locations
+        description: "Low stock locations."
+      - name: overstock_locations
+        description: "Overstock locations."
+      - name: avg_days_of_supply
+        description: "Average days of supply."
+      - name: min_days_of_supply
+        description: "Min days of supply."
+      - name: out_of_stock_rate
+        description: "0 when location count is 0 and not (out of stock locations is empty), otherwise out of stock locations divided by location count."
+      - name: reorder_alert_rate
+        description: "0 when location count is 0 and not (below reorder locations is empty), otherwise below reorder locations divided by location count."
+      - name: overstock_rate
+        description: "0 when location count is 0 and not (overstock locations is empty), otherwise overstock locations divided by location count."
+      - name: waste_rate
+        description: "0 when (0 when total sold quantity is empty, otherwise total sold quantity plus 0 when total waste quantity is empty, otherwise total waste quantity) is 0 and not (total waste quantity is empty), otherwise total waste quantity divided by (0 when total sold quantity is empty, otherwise total sold quantity plus 0 when total waste quantity is empty, otherwise total waste quantity)."
+      - name: sell_through_rate
+        description: "0 when (0 when total ending quantity is empty, otherwise total ending quantity plus 0 when total sold quantity is empty, otherwise total sold quantity) is 0 and not (total sold quantity is empty), otherwise total sold quantity divided by (0 when total ending quantity is empty, otherwise total ending quantity plus 0 when total sold quantity is empty, otherwise total sold quantity)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_jira_delivery_daily
+    description: "Daily issue flow by team: issues and story points created and resolved, bugs, cycle times and the net change in the backlog. Grain: one row per activity_date, team_name, source_system. Dynamic table in the reporting project; reads dim_repository, fact_issue."
+    columns:
+      - name: activity_date
+        description: "Activity date."
+      - name: team_name
+        description: "Engineering team that owns the repository"
+      - name: source_system
+        description: "Origin platform identifier (e.g. github, gitlab)"
+      - name: issues_created
+        description: "Issues created, or 0 when empty."
+      - name: issues_resolved
+        description: "Issues resolved, or 0 when empty."
+      - name: story_points_created
+        description: "Story points created, or 0 when empty."
+      - name: story_points_completed
+        description: "Story points completed, or 0 when empty."
+      - name: bugs_created
+        description: "Bugs created, or 0 when empty."
+      - name: bugs_resolved
+        description: "Bugs resolved, or 0 when empty."
+      - name: avg_cycle_time_days
+        description: "Average cycle time days."
+      - name: avg_critical_cycle_time_days
+        description: "Average critical cycle time days."
+      - name: net_backlog_change
+        description: "Issues created, or 0 when empty less issues resolved, or 0 when empty."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_location_targets_monthly
+    description: "Monthly performance targets for each location, with the thresholds around them and the location's attributes. Grain: one row per target_month, location_key, target_type. Dynamic table in the reporting project; reads fact_location_target, dim_location."
+    columns:
+      - name: target_month
+        description: "Target month."
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_id
+        description: "Business identifier; part of the key of the location target."
+      - name: location_name
+        description: "Location name"
+      - name: location_type
+        description: "Type (Restaurant, Cafe, Bar, Food Truck, Ghost Kitchen, Quick Service)"
+      - name: brand
+        description: "Brand/concept name"
+      - name: city
+        description: "City"
+      - name: state_province
+        description: "State or province"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: region
+        description: "Geographic region"
+      - name: district
+        description: "District/territory"
+      - name: location_tier
+        description: "Grade the business gives the site, for example Flagship, Standard or Express."
+      - name: location_is_active
+        description: "Is active."
+      - name: location_annual_revenue_target
+        description: "Annual revenue target."
+      - name: target_type
+        description: "Target type (Sales, Labour Hours, COGS, NPS)"
+      - name: total_target_value
+        description: "Total target value."
+      - name: avg_threshold_lower
+        description: "Average threshold lower."
+      - name: avg_threshold_upper
+        description: "Average threshold upper."
+      - name: active_target_count
+        description: "Active target count."
+      - name: currency_code
+        description: "Currency code."
+      - name: threshold_band_pct
+        description: "0 when total target value is 0 and not ((average threshold upper less average threshold lower) is empty), otherwise (average threshold upper less average threshold lower) divided by total target value."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_marketing_roi_daily
+    description: "Daily marketing return: spend, attributed revenue, new customers and conversions, with the cost of acquiring a customer, return on ad spend and cost per acquisition. Grain: one row per report_date. Dynamic table in the reporting project; reads fact_ad_performance_daily__marketing, fact_order."
+    columns:
+      - name: report_date
+        description: "Report date, or report date when empty."
+      - name: total_spend
+        description: "0 when total spend is empty, otherwise total spend."
+      - name: attributed_revenue
+        description: "0 when attributed revenue is empty, otherwise attributed revenue."
+      - name: new_customers
+        description: "0 when new customers is empty, otherwise new customers."
+      - name: total_conversions
+        description: "0 when total conversions is empty, otherwise total conversions."
+      - name: cac
+        description: "0 when new customers is 0 and not (total spend is empty), otherwise total spend divided by new customers."
+      - name: roas
+        description: "0 when total spend is 0 and not (attributed revenue is empty), otherwise attributed revenue divided by total spend."
+      - name: cpa
+        description: "0 when total conversions is 0 and not (total spend is empty), otherwise total spend divided by total conversions."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_media_mix_monthly
+    description: "Paid media by platform and objective each month: impressions, clicks, spend, conversions and revenue, with each platform's share of the total. Grain: one row per month_start, platform, objective, currency. Dynamic table in the reporting project; reads dim_ad_platform, fact_ad_performance_daily__paid_media, dim_ad_campaign, dim_ad_account__paid_media."
+    columns:
+      - name: month_start
+        description: "Month start."
+      - name: platform
+        description: "Short code of the advertising platform."
+      - name: platform_display_name
+        description: "Platform display name."
+      - name: platform_category
+        description: "Kind of advertising the platform sells: search or social."
+      - name: objective
+        description: "Campaign objective"
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: impressions
+        description: "Total impressions"
+      - name: clicks
+        description: "Total link clicks"
+      - name: spend
+        description: "Total spend in account currency"
+      - name: conversions
+        description: "Total tracked conversions"
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: reach
+        description: "Unique users reached"
+      - name: active_ads
+        description: "Active ads."
+      - name: active_campaigns
+        description: "Active campaigns."
+      - name: ctr
+        description: "0 when impressions is 0 and not (clicks is empty), otherwise clicks divided by impressions."
+      - name: cpc
+        description: "0 when clicks is 0 and not (spend is empty), otherwise spend divided by clicks."
+      - name: cpm
+        description: "0 when impressions is 0 and not ((spend multiplied by 1000) is empty), otherwise (spend multiplied by 1000) divided by impressions."
+      - name: cpa
+        description: "0 when conversions is 0 and not (spend is empty), otherwise spend divided by conversions."
+      - name: roas
+        description: "0 when spend is 0 and not (conversion value is empty), otherwise conversion value divided by spend."
+      - name: spend_share_pct
+        description: "0 when None is 0 and not (spend is empty), otherwise spend divided by None multiplied by 100."
+      - name: conversion_share_pct
+        description: "0 when None is 0 and not (conversions is empty), otherwise conversions divided by None multiplied by 100."
+      - name: revenue_share_pct
+        description: "0 when None is 0 and not (conversion value is empty), otherwise conversion value divided by None multiplied by 100."
+      - name: impression_share_pct
+        description: "0 when None is 0 and not (impressions is empty), otherwise impressions divided by None multiplied by 100."
+      - name: total_spend
+        description: "Spend for the whole month in this currency, added up across every row of the month and currency."
+      - name: total_conversions
+        description: "Conversions for the whole month, added up across every row of the month. Conversions are counts, so they are not split by currency."
+      - name: total_conversion_value
+        description: "Conversion value for the whole month in this currency, added up across every row of the month and currency."
+      - name: record_updated_timestamp
+        description: "When the most recently updated row of the month was last changed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_paid_media_campaign_daily
+    description: "Daily paid media performance of each campaign on each platform: delivery, spend, conversions and revenue, with click-through, cost and return rates. Grain: one row per report_date, platform, campaign_id, account_name, currency. Dynamic table in the reporting project; reads dim_ad_platform, fact_ad_performance_daily__paid_media, dim_ad_campaign, dim_ad_account__paid_media."
+    columns:
+      - name: report_date
+        description: "Performance report date (natural key component)"
+      - name: platform
+        description: "Short code of the advertising platform."
+      - name: platform_display_name
+        description: "Platform display name."
+      - name: campaign_id
+        description: "Business identifier of the ad campaign; used to find `campaign_key`."
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: objective
+        description: "Campaign objective"
+      - name: campaign_status
+        description: "Campaign status."
+      - name: budget_daily
+        description: "Daily budget amount"
+      - name: bid_strategy
+        description: "Bid strategy"
+      - name: account_name
+        description: "Ad account display name"
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: impressions
+        description: "Total impressions"
+      - name: clicks
+        description: "Total link clicks"
+      - name: spend
+        description: "Total spend in account currency"
+      - name: conversions
+        description: "Total tracked conversions"
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: reach
+        description: "Unique users reached"
+      - name: video_views
+        description: "Total video views"
+      - name: video_completions
+        description: "Total video play-to-completions"
+      - name: ctr
+        description: "0 when impressions is 0 and not (clicks is empty), otherwise clicks divided by impressions."
+      - name: cpc
+        description: "0 when clicks is 0 and not (spend is empty), otherwise spend divided by clicks."
+      - name: cpm
+        description: "0 when impressions is 0 and not ((spend multiplied by 1000) is empty), otherwise (spend multiplied by 1000) divided by impressions."
+      - name: cpa
+        description: "0 when conversions is 0 and not (spend is empty), otherwise spend divided by conversions."
+      - name: roas
+        description: "0 when spend is 0 and not (conversion value is empty), otherwise conversion value divided by spend."
+      - name: video_completion_rate
+        description: "0 when video views is 0 and not (video completions is empty), otherwise video completions divided by video views."
+      - name: budget_utilisation_rate
+        description: "0 when budget daily is 0 and not (spend is empty), otherwise spend divided by budget daily."
+      - name: spend_7d_avg
+        description: "Spend 7d average."
+      - name: conversions_7d_sum
+        description: "Conversions 7d sum."
+      - name: cpa_7d
+        description: "0 when conversions 7d sum is 0 and not (spend 7d sum is empty), otherwise spend 7d sum divided by conversions 7d sum."
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_paid_media_performance_daily
+    description: "Daily paid media performance by platform and ad account: delivery, spend, conversions and revenue, with click-through, cost and return rates. Grain: one row per report_date, platform, account_key, currency. Dynamic table in the reporting project; reads dim_ad_platform, fact_ad_performance_daily__paid_media, dim_ad_account__paid_media."
+    columns:
+      - name: report_date
+        description: "Performance report date (natural key component)"
+      - name: platform_display_name
+        description: "Platform display name."
+      - name: platform
+        description: "Short code of the advertising platform."
+      - name: platform_category
+        description: "Kind of advertising the platform sells: search or social."
+      - name: account_name
+        description: "Ad account display name"
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: account_key
+        description: "FK to PAID_MEDIA.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+      - name: impressions
+        description: "Total impressions"
+      - name: clicks
+        description: "Total link clicks"
+      - name: spend
+        description: "Total spend in account currency"
+      - name: conversions
+        description: "Total tracked conversions"
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: reach
+        description: "Unique users reached"
+      - name: video_views
+        description: "Total video views"
+      - name: video_completions
+        description: "Total video play-to-completions"
+      - name: ctr
+        description: "0 when impressions is 0 and not (clicks is empty), otherwise clicks divided by impressions."
+      - name: cpc
+        description: "0 when clicks is 0 and not (spend is empty), otherwise spend divided by clicks."
+      - name: cpm
+        description: "0 when impressions is 0 and not ((spend multiplied by 1000) is empty), otherwise (spend multiplied by 1000) divided by impressions."
+      - name: cpa
+        description: "0 when conversions is 0 and not (spend is empty), otherwise spend divided by conversions."
+      - name: roas
+        description: "0 when spend is 0 and not (conversion value is empty), otherwise conversion value divided by spend."
+      - name: video_completion_rate
+        description: "0 when video views is 0 and not (video completions is empty), otherwise video completions divided by video views."
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_product_usage_daily
+    description: "Daily product usage: daily, weekly and monthly active users, events and sessions, session length and stickiness (daily users as a share of monthly users). Grain: one row per activity_date, source_system. Dynamic table in the reporting project; reads fact_user_event, fact_user_session."
+    columns:
+      - name: activity_date
+        description: "Activity date."
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: dau
+        description: "Dau."
+      - name: wau
+        description: "Wau, or 0 when empty."
+      - name: mau
+        description: "Mau, or 0 when empty."
+      - name: total_events
+        description: "Total events."
+      - name: daily_sessions
+        description: "Daily sessions."
+      - name: avg_session_duration_seconds
+        description: "Average session duration seconds."
+      - name: avg_events_per_session
+        description: "Average events per session."
+      - name: stickiness_pct
+        description: "0 when mau is 0 and not (dau is empty), otherwise dau divided by mau multiplied by 100."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_recruiting_source_monthly
+    description: "Recruiting by source channel and department each month: applications, hires, rejections, withdrawals and offers, with the rates and growth on the previous month. Grain: one row per month_start, source_channel, department. Dynamic table in the reporting project; reads dim_candidate, dim_job_opening, fact_application."
+    columns:
+      - name: month_start
+        description: "Month start."
+      - name: source_channel
+        description: "How candidate entered pipeline: referral | job_board | linkedin | career_page | agency | event"
+      - name: department
+        description: "Hiring department"
+      - name: applications
+        description: "Applications."
+      - name: hires
+        description: "Hires."
+      - name: rejections
+        description: "Rejections."
+      - name: withdrawals
+        description: "Withdrawals."
+      - name: offers_made
+        description: "Offers made."
+      - name: unique_roles_filled
+        description: "Unique roles filled."
+      - name: avg_days_to_hire
+        description: "Average days to hire."
+      - name: hire_rate_pct
+        description: "0 when applications is 0 and not (hires is empty), otherwise hires divided by applications multiplied by 100."
+      - name: offer_accept_rate_pct
+        description: "0 when offers made is 0 and not (hires is empty), otherwise hires divided by offers made multiplied by 100."
+      - name: rejection_rate_pct
+        description: "0 when applications is 0 and not (rejections is empty), otherwise rejections divided by applications multiplied by 100."
+      - name: withdrawal_rate_pct
+        description: "0 when applications is 0 and not (withdrawals is empty), otherwise withdrawals divided by applications multiplied by 100."
+      - name: prior_month_applications
+        description: "Applications."
+      - name: application_growth_pct
+        description: "0 when applications is 0 and not ((applications less applications) is empty), otherwise (applications less applications) divided by applications multiplied by 100."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_revenue_cohort_monthly
+    description: "Retention of subscription cohorts: for each month a cohort started, how many subscriptions and how much recurring revenue remain after each number of months. Grain: one row per cohort_month, currency, period_number. Dynamic table in the reporting project; reads dim_date."
+    columns:
+      - name: cohort_month
+        description: "Cohort month."
+      - name: currency
+        description: "Currency."
+      - name: period_number
+        description: "Period number."
+      - name: cohort_subscription_count
+        description: "Cohort subscription count."
+      - name: cohort_initial_mrr
+        description: "Cohort initial mrr."
+      - name: retained_subscriptions
+        description: "Retained subscriptions."
+      - name: retained_mrr
+        description: "Retained mrr."
+      - name: subscription_retention_rate
+        description: "0 when cohort subscription count is 0 and not (retained subscriptions is empty), otherwise retained subscriptions divided by cohort subscription count."
+      - name: revenue_retention_rate
+        description: "0 when cohort initial mrr is 0 and not (retained mrr is empty), otherwise retained mrr divided by cohort initial mrr."
+      - name: subscription_retention_pct
+        description: "0 when cohort subscription count is 0 and not (retained subscriptions is empty), otherwise retained subscriptions divided by cohort subscription count multiplied by 100, rounded."
+      - name: revenue_retention_pct
+        description: "0 when cohort initial mrr is 0 and not (retained mrr is empty), otherwise retained mrr divided by cohort initial mrr multiplied by 100, rounded."
+      - name: cumulative_cohort_revenue
+        description: "Running total of the cohort's retained monthly recurring revenue, from its first period up to and including this one."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_saas_metrics_daily
+    description: "Headline subscription metrics each day: active subscribers, monthly and annual recurring revenue, and average revenue per user. Grain: one row per report_date. Dynamic table in the reporting project; reads dim_date, fact_payment_transaction."
+    columns:
+      - name: report_date
+        description: "Report date."
+      - name: active_subscribers
+        description: "Number of distinct customer key."
+      - name: mrr
+        description: "Total monthly amount."
+      - name: arr
+        description: "Total monthly amount multiplied by 12."
+      - name: arpu
+        description: "0 when number of distinct customer key is 0 and not (total monthly amount is empty), otherwise total monthly amount divided by number of distinct customer key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_sales_pipeline_snapshot
+    description: "Daily snapshot of the open sales pipeline: value and count of open opportunities, average deal size, cumulative win rate, and coverage of next month's target. Grain: one row per report_date. Dynamic table in the reporting project; reads fact_pipeline_snapshot_daily."
+    columns:
+      - name: report_date
+        description: "Report date."
+      - name: open_pipeline_value
+        description: "Open pipeline value."
+      - name: open_opportunity_count
+        description: "Open opportunity count."
+      - name: avg_open_deal_size
+        description: "0 when open opportunity count is 0 and not (open pipeline value is empty), otherwise open pipeline value divided by open opportunity count."
+      - name: cumulative_win_rate
+        description: "0 when closed deals cumulative is 0 and not (won deals cumulative is empty), otherwise won deals cumulative divided by closed deals cumulative."
+      - name: pipeline_coverage_ratio_vs_1m_target
+        description: "0 when 1000000 is 0 and not (open pipeline value is empty), otherwise open pipeline value divided by 1000000."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_subscription_churn_daily
+    description: "Daily churn: subscriptions and recurring revenue lost, against those active at the start of the day, as counts and as rates. Grain: one row per report_date, currency. Dynamic table in the reporting project; reads dim_date, dim_subscription_plan, fact_subscription_mrr_movement."
+    columns:
+      - name: report_date
+        description: "Churn date."
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: churned_subscriptions
+        description: "Churned subscriptions."
+      - name: mrr_churned
+        description: "Mrr churned."
+      - name: active_at_start
+        description: "Active count start, or 0 when empty."
+      - name: subscription_churn_rate
+        description: "0 when None is 0 and not (churned subscriptions is empty), otherwise churned subscriptions divided by active count start (empty when that is zero)."
+      - name: revenue_churn_rate
+        description: "0 when None is 0 and not (mrr churned is empty), otherwise mrr churned divided by previous mrr total (empty when that is zero)."
+      - name: subscription_churn_rate_pct
+        description: "0 when None is 0 and not (churned subscriptions is empty), otherwise churned subscriptions divided by active count start (empty when that is zero) multiplied by 100, rounded."
+      - name: revenue_churn_rate_pct
+        description: "0 when None is 0 and not (mrr churned is empty), otherwise mrr churned divided by previous mrr total (empty when that is zero) multiplied by 100, rounded."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_subscription_metrics_daily
+    description: "Daily subscription metrics by currency: active subscriptions and customers, recurring revenue, and its movements (new, expansion, contraction, churn and reactivation). Grain: one row per report_date, currency. Dynamic table in the reporting project; reads dim_date, dim_subscription, fact_subscription_mrr_movement."
+    columns:
+      - name: report_date
+        description: "Report date."
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: active_subscriptions
+        description: "Active subscriptions."
+      - name: active_customers
+        description: "Active customers."
+      - name: mrr
+        description: "Monthly recurring revenue at this version"
+      - name: arr
+        description: "Arr."
+      - name: arpu
+        description: "Arpu."
+      - name: new_mrr
+        description: "Mrr change, or 0 when empty."
+      - name: expansion_mrr
+        description: "Mrr change, or 0 when empty."
+      - name: contraction_mrr
+        description: "Size of mrr change, ignoring sign, or 0 when empty."
+      - name: churned_mrr
+        description: "Size of mrr change, ignoring sign, or 0 when empty."
+      - name: reactivation_mrr
+        description: "Mrr change, or 0 when empty."
+      - name: prior_day_mrr
+        description: "Monthly recurring revenue on the previous reported date in the same currency. Empty on the first date."
+      - name: mrr_net_change
+        description: "Mrr less 0 when None is empty, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_support_metrics_daily
+    description: "Daily support desk volumes and speed: tickets created, solved, open and escalated, by priority, with response and resolution times. Grain: one row per report_date. Dynamic table in the reporting project; reads fact_support_ticket."
+    columns:
+      - name: report_date
+        description: "The day the tickets were created, with the time of day removed."
+      - name: tickets_created
+        description: "Number of rows with support ticket key."
+      - name: tickets_open
+        description: "Number of rows where is open is None."
+      - name: tickets_solved
+        description: "Number of rows where is solved is None."
+      - name: tickets_closed
+        description: "Number of rows where is closed is None."
+      - name: tickets_pending
+        description: "Number of rows where is pending is None."
+      - name: urgent_tickets
+        description: "Number of rows where priority is 'Urgent'."
+      - name: high_priority_tickets
+        description: "Number of rows where priority is 'High'."
+      - name: medium_priority_tickets
+        description: "Number of rows where priority is 'Medium'."
+      - name: low_priority_tickets
+        description: "Number of rows where priority is 'Low'."
+      - name: new_customers_contacting
+        description: "Number of rows where is first ticket is None."
+      - name: tickets_escalated
+        description: "Number of rows where is escalated is None."
+      - name: tickets_reopened
+        description: "Number of rows where is reopened is None."
+      - name: tickets_merged
+        description: "Number of rows where is merged is None."
+      - name: avg_first_response_minutes
+        description: "Average time to first response minutes."
+      - name: avg_resolution_hours
+        description: "Average time to resolution hours when IS_SOLVED, otherwise empty."
+      - name: median_resolution_hours
+        description: "The middle value of the hours from creation to resolution, across tickets created that day that are solved. Unsolved tickets are left out."
+      - name: avg_handle_time_minutes
+        description: "Average total handle time minutes when IS_SOLVED, otherwise empty."
+      - name: first_response_sla_breaches
+        description: "Number of rows where first response sla breached is None."
+      - name: resolution_sla_breaches
+        description: "Number of rows where resolution sla breached is None."
+      - name: first_response_sla_compliance_rate
+        description: "0 when number of rows where not (first response timestamp is empty) is 0 and not (number of rows where first response sla breached is None and not (first response timestamp is empty) is empty), otherwise number of rows where first response sla breached is None and not (first response timestamp is empty) divided by number of rows where not (first response timestamp is empty)."
+      - name: resolution_sla_compliance_rate
+        description: "0 when number of rows where is solved is None is 0 and not (number of rows where resolution sla breached is None and is solved is None is empty), otherwise number of rows where resolution sla breached is None and is solved is None divided by number of rows where is solved is None."
+      - name: csat_responses
+        description: "Number of rows where not (csat score is empty)."
+      - name: avg_csat_score
+        description: "Average csat score."
+      - name: csat_positive_count
+        description: "Number of rows where csat score is 4 or above."
+      - name: csat_negative_count
+        description: "Number of rows where csat score is 2 or below."
+      - name: csat_response_rate
+        description: "0 when number of rows with support ticket key is 0 and not (number of rows where not (csat score is empty) is empty), otherwise number of rows where not (csat score is empty) divided by number of rows with support ticket key."
+      - name: escalation_rate
+        description: "0 when number of rows with support ticket key is 0 and not (number of rows where is escalated is None is empty), otherwise number of rows where is escalated is None divided by number of rows with support ticket key."
+      - name: reopen_rate
+        description: "0 when number of rows with support ticket key is 0 and not (number of rows where is reopened is None is empty), otherwise number of rows where is reopened is None divided by number of rows with support ticket key."
+      - name: avg_reopen_count
+        description: "Average reopen count."
+      - name: avg_agent_touches
+        description: "Average agent touch count."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_time_to_hire_monthly
+    description: "How long hiring takes by department and seniority each month: average and percentile days to hire, and days between stages. Grain: one row per month_start, department, seniority_level. Dynamic table in the reporting project; reads dim_job_opening, fact_application."
+    columns:
+      - name: month_start
+        description: "Month start."
+      - name: department
+        description: "Hiring department"
+      - name: seniority_level
+        description: "Level: intern | junior | mid | senior | staff | principal | lead | manager | director | vp | exec"
+      - name: total_hires
+        description: "Total hires."
+      - name: avg_days_to_hire
+        description: "Average days to hire."
+      - name: p50_days_to_hire
+        description: "P50 days to hire."
+      - name: p75_days_to_hire
+        description: "P75 days to hire."
+      - name: p90_days_to_hire
+        description: "P90 days to hire."
+      - name: avg_days_to_first_screen
+        description: "Average days to first screen."
+      - name: avg_days_to_offer
+        description: "Average days to offer."
+      - name: avg_days_offer_to_hire
+        description: "Average days offer to hire."
+      - name: prior_month_avg_days_to_hire
+        description: "Average days to hire."
+      - name: days_to_hire_change_pct
+        description: "0 when average days to hire is 0 and not ((average days to hire less average days to hire) is empty), otherwise (average days to hire less average days to hire) divided by average days to hire multiplied by 100."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_user_retention_daily
+    description: "Product retention by sign-up day: how many users of each daily cohort come back after 1, 7, 14 and 30 days. Grain: one row per cohort_date, source_system. Dynamic table in the reporting project; reads fact_user_event."
+    columns:
+      - name: cohort_date
+        description: "Cohort date."
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: cohort_size
+        description: "Cohort size."
+      - name: retained_day1
+        description: "Retained day1 when cohort date is None or below, otherwise empty."
+      - name: retained_day7
+        description: "Retained day7 when cohort date is None or below, otherwise empty."
+      - name: retained_day14
+        description: "Retained day14 when cohort date is None or below, otherwise empty."
+      - name: retained_day30
+        description: "Retained day30 when cohort date is None or below, otherwise empty."
+      - name: retention_day1_pct
+        description: "0 when cohort size is 0 and not (retained day1 is empty), otherwise retained day1 divided by cohort size multiplied by 100 when cohort date is None or below, otherwise empty."
+      - name: retention_day7_pct
+        description: "0 when cohort size is 0 and not (retained day7 is empty), otherwise retained day7 divided by cohort size multiplied by 100 when cohort date is None or below, otherwise empty."
+      - name: retention_day14_pct
+        description: "0 when cohort size is 0 and not (retained day14 is empty), otherwise retained day14 divided by cohort size multiplied by 100 when cohort date is None or below, otherwise empty."
+      - name: retention_day30_pct
+        description: "0 when cohort size is 0 and not (retained day30 is empty), otherwise retained day30 divided by cohort size multiplied by 100 when cohort date is None or below, otherwise empty."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_vendor_scorecard_monthly
+    description: "Monthly scorecard of each vendor: orders, on-time delivery, quality and risk, with the change on the previous month. Grain: one row per month_start_date, vendor_key. Dynamic table in the reporting project; reads fact_vendor_performance_monthly, dim_vendor."
+    columns:
+      - name: month_start_date
+        description: "First day of the month"
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+      - name: vendor_id
+        description: "Business identifier; part of the key of the vendor performance monthly."
+      - name: vendor_name
+        description: "Vendor or supplier name"
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: preferred_vendor_flag
+        description: "Preferred supplier flag"
+      - name: lead_time_days
+        description: "Standard lead time in days"
+      - name: payment_terms
+        description: "Payment terms (Net30, Net45, etc.)"
+      - name: spend_category
+        description: "Primary spend category (IT, Marketing, Legal, T and E)"
+      - name: total_orders
+        description: "Total orders placed in month"
+      - name: on_time_orders
+        description: "Number of orders delivered on time"
+      - name: on_time_pct
+        description: "Percentage of orders on time"
+      - name: quality_score
+        description: "Quality score (0-100) based on defects/returns"
+      - name: risk_level
+        description: "Risk level (Low, Medium, High)"
+      - name: prior_month_on_time_pct
+        description: "On time percentage."
+      - name: prior_month_quality_score
+        description: "Quality score."
+      - name: prior_month_total_orders
+        description: "Total orders."
+      - name: on_time_pct_mom_change
+        description: "(on time percentage less on time percentage)."
+      - name: quality_score_mom_change
+        description: "(quality score less quality score)."
+      - name: orders_mom_change
+        description: "(total orders less total orders)."
+      - name: vendor_tier
+        description: "'Preferred' when on-time delivery is 95% or more and the quality score is 90 or more; 'Approved' when they are 85% and 75; 'Conditional' when on-time delivery is 70% or more or the quality score is 60 or more; otherwise 'At Risk'. The first rule that fits applies."
+      - name: composite_score
+        description: "(on time percentage multiplied by 0.6) plus (quality score multiplied by 0.4), rounded."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_workforce_metrics_monthly
+    description: "Monthly headcount and workforce cost: headcount, terminations and turnover, pay, taxes and benefits, and cost per employee. Grain: one row per report_month. Dynamic table in the reporting project; reads dim_date, dim_employee, fact_payroll_summary."
+    columns:
+      - name: report_month
+        description: "Report month."
+      - name: headcount
+        description: "0 when headcount is empty, otherwise headcount."
+      - name: terminations
+        description: "0 when terminations is empty, otherwise terminations."
+      - name: turnover_rate
+        description: "0 when 0 when headcount is empty, otherwise headcount is 0 and not (0 when terminations is empty, otherwise terminations is empty), otherwise 0 when terminations is empty, otherwise terminations divided by 0 when headcount is empty, otherwise headcount."
+      - name: total_gross_pay
+        description: "0 when total gross pay is empty, otherwise total gross pay."
+      - name: total_taxes
+        description: "0 when total taxes is empty, otherwise total taxes."
+      - name: total_benefits
+        description: "0 when total benefits is empty, otherwise total benefits."
+      - name: total_labor_cost
+        description: "(0 when total gross pay is empty, otherwise total gross pay plus 0 when total taxes is empty, otherwise total taxes plus 0 when total benefits is empty, otherwise total benefits)."
+      - name: cost_per_employee
+        description: "0 when 0 when headcount is empty, otherwise headcount is 0 and not ((0 when total gross pay is empty, otherwise total gross pay plus 0 when total taxes is empty, otherwise total taxes plus 0 when total benefits is empty, otherwise total benefits) is empty), otherwise (0 when total gross pay is empty, otherwise total gross pay plus 0 when total taxes is empty, otherwise total taxes plus 0 when total benefits is empty, otherwise total benefits) divided by 0 when headcount is empty, otherwise headcount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

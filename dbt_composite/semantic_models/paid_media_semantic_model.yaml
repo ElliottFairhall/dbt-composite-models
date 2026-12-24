@@ -1,0 +1,82 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: paid_media_semantic_model
+description: "Paid advertising performance across platforms."
+tables:
+- name: ad_days
+  description: "Daily performance per ad."
+  base_table:
+    database: MODELS_DB
+    schema: PAID_MEDIA
+    table: FACT_AD_PERFORMANCE_DAILY__PAID_MEDIA
+  primary_key:
+    columns:
+    - AD_PERF_KEY
+  time_dimensions:
+  - name: report_date
+    expr: REPORT_DATE
+    data_type: DATE
+  dimensions:
+  - name: campaign_key
+    expr: CAMPAIGN_KEY
+    data_type: VARCHAR
+  - name: platform
+    expr: PLATFORM
+    data_type: VARCHAR
+  facts:
+  - name: impressions
+    expr: IMPRESSIONS
+    data_type: NUMBER
+  - name: clicks
+    expr: CLICKS
+    data_type: NUMBER
+  - name: spend
+    expr: SPEND
+    data_type: NUMBER
+  - name: conversions
+    expr: CONVERSIONS
+    data_type: NUMBER
+  - name: conversion_value
+    expr: CONVERSION_VALUE
+    data_type: NUMBER
+  metrics:
+  - name: total_spend
+    expr: SUM(spend)
+    description: "Advertising spend."
+  - name: ctr
+    expr: SUM(clicks) / NULLIF(SUM(impressions), 0)
+    description: "Click-through rate."
+  - name: cpa
+    expr: SUM(spend) / NULLIF(SUM(conversions), 0)
+    description: "Cost per conversion."
+  - name: roas
+    expr: SUM(conversion_value) / NULLIF(SUM(spend), 0)
+    description: "Return on ad spend."
+- name: ad_campaigns
+  description: "Ad campaigns."
+  base_table:
+    database: MODELS_DB
+    schema: PAID_MEDIA
+    table: DIM_AD_CAMPAIGN
+  primary_key:
+    columns:
+    - CAMPAIGN_KEY
+  dimensions:
+  - name: campaign_key
+    expr: CAMPAIGN_KEY
+    data_type: VARCHAR
+  - name: campaign_name
+    expr: CAMPAIGN_NAME
+    data_type: VARCHAR
+  - name: objective
+    expr: OBJECTIVE
+    data_type: VARCHAR
+relationships:
+- name: ad_days_to_ad_campaigns
+  left_table: ad_days
+  right_table: ad_campaigns
+  relationship_columns:
+  - left_column: campaign_key
+    right_column: campaign_key
+  relationship_type: many_to_one
+  join_type: left_outer

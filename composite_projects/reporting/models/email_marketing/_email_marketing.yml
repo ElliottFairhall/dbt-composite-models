@@ -1,0 +1,152 @@
+version: 2
+
+models:
+
+  - name: dt_email_flow_performance
+    description: "Performance of each automated email flow over its life: campaigns, sends, opens, clicks, conversions and revenue, with the rates. Grain: one row per flow_key. Dynamic table in the reporting project; reads fact_email_campaign_daily, dim_email_flow, dim_email_campaign."
+    columns:
+      - name: flow_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: flow_id
+        description: "Natural key from source platform"
+      - name: flow_name
+        description: "Automation flow or sequence name"
+      - name: flow_status
+        description: "Flow status."
+      - name: trigger_type
+        description: "Trigger: signup | purchase | abandoned_cart | date | segment | custom"
+      - name: flow_category
+        description: "welcome | nurture | re-engagement | transactional | winback"
+      - name: step_count
+        description: "Number of steps/messages in the flow"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: active_days
+        description: "Number of distinct send date."
+      - name: campaign_count
+        description: "Number of distinct campaign key."
+      - name: total_sends
+        description: "Total sends."
+      - name: total_deliveries
+        description: "Total deliveries."
+      - name: total_unique_opens
+        description: "Total unique opens."
+      - name: total_unique_clicks
+        description: "Total unique clicks."
+      - name: total_unsubscribes
+        description: "Total unsubscribes."
+      - name: total_bounces
+        description: "Total bounces."
+      - name: total_spam_complaints
+        description: "Total spam complaints."
+      - name: total_conversions
+        description: "Total conversions."
+      - name: total_revenue
+        description: "Total revenue attributed."
+      - name: open_rate
+        description: "0 when total deliveries is 0 and not (total unique opens is empty), otherwise total unique opens divided by total deliveries."
+      - name: click_rate
+        description: "0 when total deliveries is 0 and not (total unique clicks is empty), otherwise total unique clicks divided by total deliveries."
+      - name: click_to_open_rate
+        description: "0 when total unique opens is 0 and not (total unique clicks is empty), otherwise total unique clicks divided by total unique opens."
+      - name: unsubscribe_rate
+        description: "0 when total deliveries is 0 and not (total unsubscribes is empty), otherwise total unsubscribes divided by total deliveries."
+      - name: revenue_per_email
+        description: "0 when total deliveries is 0 and not (total revenue attributed is empty), otherwise total revenue attributed divided by total deliveries."
+      - name: record_updated_timestamp
+        description: "Latest record updated timestamp."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_email_list_health
+    description: "Current health of each email list over the last 30 days: subscribers, growth, unsubscribes, bounces and complaints, and a health rating. Grain: one row per list_key. Dynamic table in the reporting project; reads dim_email_list, fact_list_snapshot_daily."
+    columns:
+      - name: list_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: list_id
+        description: "Natural key from source platform"
+      - name: list_name
+        description: "Mailing list or audience name"
+      - name: list_type
+        description: "list | segment | tag | audience | contact_group"
+      - name: is_double_opt_in
+        description: "True if double opt-in is required"
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: last_snapshot_date
+        description: "Snapshot date."
+      - name: total_subscribers
+        description: "Total subscriber count at end of day"
+      - name: daily_net_change
+        description: "Net subscriber change."
+      - name: new_subscribers_30d
+        description: "New subscribers 30d."
+      - name: unsubscribes_30d
+        description: "Unsubscribes 30d."
+      - name: bounces_30d
+        description: "Bounces 30d."
+      - name: spam_complaints_30d
+        description: "Spam complaints 30d."
+      - name: net_growth_30d
+        description: "Net growth 30d."
+      - name: unsubscribe_rate_30d_pct
+        description: "0 when total subscribers is 0 and not (unsubscribes 30d is empty), otherwise unsubscribes 30d divided by total subscribers multiplied by 100."
+      - name: bounce_rate_30d_pct
+        description: "0 when total subscribers is 0 and not (bounces 30d is empty), otherwise bounces 30d divided by total subscribers multiplied by 100."
+      - name: spam_rate_30d_pct
+        description: "0 when total subscribers is 0 and not (spam complaints 30d is empty), otherwise spam complaints 30d divided by total subscribers multiplied by 100."
+      - name: list_health_rating
+        description: "Rating of the list: 'poor' when unsubscribes, bounces and spam complaints over the last 30 days together exceed 5% of current subscribers, 'fair' when they exceed 2%, otherwise 'good'. A list with no subscribers rates 'good'."
+      - name: record_updated_timestamp
+        description: "Highest of record updated timestamp and record updated timestamp, or record updated timestamp when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_email_programme_summary
+    description: "Overall email programme totals by source system and campaign type, with each type's share of sends and revenue. Grain: one row per source_system, campaign_type. View in the reporting project; reads fact_email_campaign_daily, dim_email_campaign."
+    columns:
+      - name: source_system
+        description: "Origin platform (the email service provider)"
+      - name: campaign_type
+        description: "regular | automated | ab_test | rss | plaintext"
+      - name: campaign_count
+        description: "Campaign count."
+      - name: total_sends
+        description: "Total sends."
+      - name: total_deliveries
+        description: "Total deliveries."
+      - name: total_unique_opens
+        description: "Total unique opens."
+      - name: total_unique_clicks
+        description: "Total unique clicks."
+      - name: total_unsubscribes
+        description: "Total unsubscribes."
+      - name: total_bounces
+        description: "Total bounces."
+      - name: total_spam_complaints
+        description: "Total spam complaints."
+      - name: total_conversions
+        description: "Total conversions."
+      - name: total_revenue
+        description: "Total revenue."
+      - name: open_rate
+        description: "0 when total deliveries is 0 and not (total unique opens is empty), otherwise total unique opens divided by total deliveries."
+      - name: click_rate
+        description: "0 when total deliveries is 0 and not (total unique clicks is empty), otherwise total unique clicks divided by total deliveries."
+      - name: unsubscribe_rate
+        description: "0 when total deliveries is 0 and not (total unsubscribes is empty), otherwise total unsubscribes divided by total deliveries."
+      - name: bounce_rate
+        description: "0 when total sends is 0 and not (total bounces is empty), otherwise total bounces divided by total sends."
+      - name: revenue_per_email
+        description: "0 when total deliveries is 0 and not (total revenue is empty), otherwise total revenue divided by total deliveries."
+      - name: send_share_pct
+        description: "0 when gt sends is 0 and not (total sends is empty), otherwise total sends divided by gt sends multiplied by 100."
+      - name: revenue_share_pct
+        description: "0 when gt revenue is 0 and not (total revenue is empty), otherwise total revenue divided by gt revenue multiplied by 100."
+      - name: last_refreshed
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

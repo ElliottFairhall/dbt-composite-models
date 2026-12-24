@@ -1,0 +1,21 @@
+models:
+- dim_accounting_period
+- dim_bank_account
+- dim_cost_center
+- dim_fixed_asset
+- dim_gl_account
+- dim_tax_code
+- fact_ap_bill
+- fact_ap_payment
+- fact_ar_invoice
+- fact_ar_receipt
+- fact_asset_depreciation
+- fact_bank_transaction
+- fact_corporate_spend
+- fact_general_ledger
+- fact_gl_period_balance
+- fact_intercompany
+- fact_lease_schedule
+- fact_loan_schedule
+- fact_revenue_schedule
+- fact_tax_transaction

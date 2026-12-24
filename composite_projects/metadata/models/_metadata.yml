@@ -1,0 +1,253 @@
+version: 2
+
+models:
+
+  - name: dbt_run_log
+    description: "Every model, seed, snapshot and test result of every dbt invocation, appended by the on-run-end hook log_run_results. This select only gives the table its shape; a full refresh never empties it. Set --vars 'trigger_type: scheduled' to label how a run started. dbt composite model: table built by its own SQL."
+    columns:
+      - name: invocation_id
+        description: "Identifier of the dbt invocation that produced the result."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: node_id
+        description: "dbt unique id of the model, seed, snapshot or test."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: node_name
+        description: "Name of the model, seed, snapshot or test."
+      - name: resource_type
+        description: "model, seed, snapshot or test."
+      - name: status
+        description: "dbt result: success, error, skipped, pass, fail or warn."
+      - name: started_at
+        description: "When the node began running."
+      - name: completed_at
+        description: "When the node finished."
+      - name: execution_seconds
+        description: "How long the node took, in seconds."
+      - name: rows_affected
+        description: "Rows reported by the adapter for the statement; empty where the adapter gives none."
+      - name: message
+        description: "dbt's message for the result, cut to 400 characters."
+      - name: trigger_type
+        description: "How the run started (the trigger_type variable): manual unless set."
+      - name: target_name
+        description: "The dbt target the run used."
+
+  - name: fact_alert
+    description: "Alert fact storing operational incidents, severity, ownership, and linkage to pipeline runs. dbt composite model: table built by its own SQL."
+    columns:
+      - name: alert_key
+        description: "Key of the alert: a hash of the alert id."
+        data_tests:
+          - unique:
+              config: {severity: warn}
+          - not_null:
+              config: {severity: warn}
+      - name: alert_id
+        description: "Invocation and node for a run alert; table and date for a data quality alert."
+      - name: alert_type
+        description: "Pipeline Failure, Pipeline Warning (a model that built with a warning; dbt v2 only), Test Failure, Test Warning or Data Quality."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["Pipeline Failure", "Pipeline Warning", "Test Failure", "Test Warning", "Data Quality"]}
+              config: {severity: warn}
+      - name: severity
+        description: "Critical, High, Medium or Low. A placeholder scale that needs review."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["Critical", "High", "Medium", "Low"]}
+              config: {severity: warn}
+      - name: alert_message
+        description: "What happened: the node and dbt's message, or the table and its score."
+      - name: related_pipeline_run_key
+        description: "The failed run in fact_pipeline_run; empty for tests and data quality alerts."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_pipeline_run'), field: pipeline_run_key}
+              config: {severity: warn, where: "related_pipeline_run_key <> '-1'"}
+      - name: date_key
+        description: "Date the alert was raised as YYYYMMDD; joins to dim_date."
+      - name: time_key
+        description: "Time the alert was raised as HHMMSS; joins to dim_time."
+      - name: owner_team
+        description: "Team that owns the fix: the alert_owner_team variable."
+      - name: status
+        description: "Open, or Resolved when the node passed on a later run."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["Open", "Resolved"]}
+              config: {severity: warn}
+      - name: resolution_message
+        description: "Passed on a later run, when resolved."
+      - name: source_system
+        description: "dbt for run alerts, dq_scores for data quality alerts."
+      - name: batch_id
+        description: "Not used; always empty."
+      - name: record_created_timestamp
+        description: "When the alert was raised."
+      - name: record_updated_timestamp
+        description: "When the alert was raised."
+
+  - name: fact_pipeline_run
+    description: "Operational fact logging ETL pipeline executions, row counts, and statuses. dbt composite model: table built by its own SQL."
+    columns:
+      - name: pipeline_run_key
+        description: "Key of the run: a hash of the invocation and the node."
+        data_tests:
+          - unique:
+              config: {severity: warn}
+          - not_null:
+              config: {severity: warn}
+      - name: pipeline_name
+        description: "Name of the model, seed or snapshot that ran."
+      - name: pipeline_run_id
+        description: "Invocation id and node name."
+      - name: start_timestamp
+        description: "When the node began running."
+      - name: end_timestamp
+        description: "When the node finished."
+      - name: status
+        description: "Success, Failed or Skipped."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["Success", "Failed", "Skipped"]}
+              config: {severity: warn}
+      - name: rows_processed
+        description: "Rows reported for the statement. dbt gives one count, so inserted, updated and deleted are not split out."
+      - name: rows_inserted
+        description: "Not available from dbt; always empty."
+      - name: rows_updated
+        description: "Not available from dbt; always empty."
+      - name: rows_deleted
+        description: "Not available from dbt; always empty."
+      - name: error_message
+        description: "dbt's message for the result, where there is one."
+      - name: trigger_type
+        description: "How the run started: manual unless the trigger_type variable is set."
+      - name: source_system
+        description: "Always dbt."
+      - name: target_object
+        description: "The model the run built."
+      - name: batch_id
+        description: "Not used; always empty."
+      - name: record_created_timestamp
+        description: "When the node finished."
+      - name: record_updated_timestamp
+        description: "When the node finished."
+
+  - name: fact_report_usage
+    description: "Fact table capturing business report usage patterns for governance and SLA reporting. dbt composite model: table built by its own SQL."
+    columns:
+      - name: report_usage_key
+        description: "Key of the use: a hash of the query id and the report."
+        data_tests:
+          - unique:
+              config: {severity: warn}
+          - not_null:
+              config: {severity: warn}
+      - name: report_name
+        description: "The report (reporting model) that was read."
+      - name: report_type
+        description: "dynamic_table or view."
+      - name: view_name
+        description: "Same as report_name."
+      - name: user_name
+        description: "Snowflake user who ran the query."
+      - name: user_role
+        description: "Role the query ran under."
+      - name: business_unit_id
+        description: "Not recorded anywhere; always empty."
+      - name: execution_timestamp
+        description: "When the query started."
+      - name: rows_returned
+        description: "Rows the query produced."
+      - name: duration_ms
+        description: "Total elapsed time in milliseconds."
+      - name: status
+        description: "Success or Failed."
+      - name: error_message
+        description: "Snowflake's error message for a failed query."
+      - name: source_system
+        description: "snowflake_account_usage."
+      - name: record_created_timestamp
+        description: "When the query started."
+
+  - name: normalization_model
+    description: "Metadata describing how to normalise raw/source objects into canonical target tables using generated views. dbt composite model: table built by its own SQL."
+    columns:
+      - name: model_name
+        description: "The dbt model that reads a feed."
+        data_tests:
+          - unique:
+              config: {severity: warn}
+          - not_null:
+              config: {severity: warn}
+      - name: source_database
+        description: "Database of the feed."
+      - name: source_schema
+        description: "Schema of the feed."
+      - name: source_table
+        description: "The staging feed table."
+      - name: target_database
+        description: "Database the model is built in."
+      - name: target_schema
+        description: "Schema the model is built in."
+      - name: target_table
+        description: "Table the model is built as."
+      - name: source_filter_condition
+        description: "Not used; always empty."
+      - name: partition_by_expression
+        description: "Business key columns that pick the latest row of each record."
+      - name: order_by_expression
+        description: "How the latest row is chosen, newest load first."
+      - name: is_active
+        description: "Always true: only enabled models are listed."
+      - name: model_description
+        description: "Latest row per business key from the feed."
+      - name: created_by
+        description: "Always dbt."
+      - name: updated_by
+        description: "Always dbt."
+      - name: record_created_timestamp
+        description: "When dbt built the table."
+      - name: record_updated_timestamp
+        description: "When dbt built the table."
+
+  - name: normalization_model_column
+    description: "The columns of each normalised feed, in feed order: type, whether it is part of the business key, whether the data quality rules require it. Generated from the dbt graph. dbt composite model: table built by its own SQL."
+    columns:
+      - name: model_name
+        description: "The dbt model that reads the feed."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: column_name
+        description: "A column of the feed."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: source_expression
+        description: "The feed column as it is read: the column name."
+      - name: target_data_type
+        description: "The column's type in the feed."
+      - name: ordinal_position
+        description: "Position of the column in the feed."
+      - name: is_business_key
+        description: "True when the column is part of the model's business key."
+      - name: is_required
+        description: "True when the data quality rules require the column to be filled."
+      - name: default_expression
+        description: "Not used; always empty."
+      - name: column_description
+        description: "Not used; always empty."
+      - name: created_by
+        description: "Always dbt."
+      - name: updated_by
+        description: "Always dbt."
+      - name: record_created_timestamp
+        description: "When dbt built the table."
+      - name: record_updated_timestamp
+        description: "When dbt built the table."

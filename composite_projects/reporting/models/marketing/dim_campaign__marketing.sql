@@ -1,0 +1,50 @@
+-- From sql_scripts/30_MODELS_DB/MARKETING/V030__tables/V00235__DIM_CAMPAIGN.sql
+{{ config(
+    enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains'))),
+    materialized='view'
+) }}
+
+SELECT
+    CAMPAIGN_KEY,
+    CAMPAIGN_ID,
+    CAMPAIGN_NAME,
+    CAMPAIGN_DESCRIPTION,
+    CAMPAIGN_TYPE,
+    CAMPAIGN_CATEGORY,
+    CAMPAIGN_OBJECTIVE,
+    START_DATE,
+    END_DATE,
+    IS_ACTIVE,
+    IS_EVERGREEN,
+    TOTAL_BUDGET,
+    BUDGET_CURRENCY,
+    TARGET_IMPRESSIONS,
+    TARGET_CLICKS,
+    TARGET_CONVERSIONS,
+    TARGET_REVENUE,
+    UTM_CAMPAIGN,
+    UTM_SOURCE,
+    UTM_MEDIUM,
+    TRACKING_CODE,
+    TARGET_AUDIENCE,
+    TARGET_GEOGRAPHY,
+    TARGET_AGE_RANGE,
+    OWNER_EMPLOYEE_KEY,
+    DEPARTMENT,
+    BUSINESS_UNIT,
+    PRIMARY_PLATFORM,
+    PLATFORMS,
+    IS_HIGH_PRIORITY,
+    CAMPAIGN_TAGS,
+    MD5_HASH,
+    EFFECTIVE_FROM_DATE,
+    EFFECTIVE_TO_DATE,
+    IS_CURRENT,
+    RECORD_CREATED_TIMESTAMP,
+    RECORD_UPDATED_TIMESTAMP,
+    SOURCE_SYSTEM,
+    BATCH_ID
+FROM {{ current_keys('dim_campaign') }}
+WHERE
+    IS_CURRENT = TRUE
+    AND CAMPAIGN_KEY <> '-1'  -- the unknown member is not a campaign

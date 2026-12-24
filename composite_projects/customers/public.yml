@@ -1,0 +1,4 @@
+models:
+- dim_membership
+- fact_customer_score
+- fact_membership_activity

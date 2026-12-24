@@ -1,0 +1,92 @@
+version: 2
+
+models:
+
+  - name: dt_feature_adoption
+    description: "Daily use of each product feature: events, unique users, and the share of active users who used it. Grain: one row per usage_date, feature_key, event_name, plan_tier, source_system. Dynamic table in the reporting project; reads dim_feature, fact_user_event, dim_product_user."
+    columns:
+      - name: usage_date
+        description: "Usage date."
+      - name: feature_key
+        description: "Surrogate key — system-generated Text hash in the composite models; -1 when unknown."
+      - name: event_name
+        description: "Raw event name (e.g. page_viewed, feature_used)"
+      - name: feature_category
+        description: "Product area grouping: onboarding | core | billing | admin | sharing"
+      - name: display_name
+        description: "Friendly label for reporting dashboards"
+      - name: plan_tier
+        description: "Subscription plan tier: free | starter | professional | enterprise"
+      - name: source_system
+        description: "Origin platform identifier (e.g. amplitude, mixpanel, heap)"
+      - name: event_count
+        description: "Event count."
+      - name: unique_users
+        description: "Unique users."
+      - name: total_dau
+        description: "Total dau."
+      - name: adoption_rate_pct
+        description: "Unique users divided by total dau (empty when that is zero) multiplied by 100."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_user_activity_daily
+    description: "Daily product activity by platform: active users, events, identified and anonymous activity, sessions and session length. Grain: one row per activity_date, platform, source_system. Dynamic table in the reporting project; reads fact_user_event, fact_user_session."
+    columns:
+      - name: activity_date
+        description: "Activity date."
+      - name: platform
+        description: "Platform: web | ios | android | desktop"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: dau
+        description: "0 when dau is empty, otherwise dau."
+      - name: total_events
+        description: "0 when total events is empty, otherwise total events."
+      - name: identified_users
+        description: "0 when dau is empty, otherwise dau."
+      - name: identified_events
+        description: "0 when identified events is empty, otherwise identified events."
+      - name: anonymous_events
+        description: "0 when anonymous events is empty, otherwise anonymous events."
+      - name: total_sessions
+        description: "0 when total sessions is empty, otherwise total sessions."
+      - name: active_session_users
+        description: "0 when active session users is empty, otherwise active session users."
+      - name: avg_session_duration_seconds
+        description: "Average session duration seconds."
+      - name: avg_events_per_session
+        description: "Average events per session."
+      - name: events_per_dau
+        description: "Identified events divided by dau (empty when that is zero)."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_user_retention_cohort
+    description: "Weekly retention of user cohorts by plan tier: how many users of each sign-up week are still active after each number of weeks. Grain: one row per cohort_week, source_system, plan_tier, weeks_since_acquisition. View in the reporting project; reads dim_date, dim_product_user, fact_user_event."
+    columns:
+      - name: cohort_week
+        description: "Cohort week."
+      - name: source_system
+        description: "Origin platform identifier (e.g. amplitude, mixpanel, heap)"
+      - name: plan_tier
+        description: "Subscription plan tier: free | starter | professional | enterprise"
+      - name: cohort_size
+        description: "Cohort size."
+      - name: weeks_since_acquisition
+        description: "Weeks since acquisition."
+      - name: active_users
+        description: "0 when active users is empty, otherwise active users."
+      - name: retention_pct
+        description: "0 when active users is empty, otherwise active users divided by cohort size (empty when that is zero) multiplied by 100."
+      - name: record_updated_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

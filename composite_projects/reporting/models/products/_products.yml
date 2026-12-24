@@ -1,0 +1,276 @@
+version: 2
+
+models:
+
+  - name: dt_budget_vs_actual
+    description: "Budgeted revenue, cost and margin by month, location and category, for comparing with actual results. Grain: one row per year, month_number, location_key, budget_category. Dynamic table in the reporting project; reads dim_date, fact_budget_daily, dim_location."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: quarter_number
+        description: "Quarter number (1-4)"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: region
+        description: "Geographic region"
+      - name: budget_category
+        description: "Category."
+      - name: reporting_days
+        description: "Number of rows with budget daily key."
+      - name: total_target_revenue
+        description: "Total target revenue."
+      - name: total_target_cost
+        description: "Total target cost."
+      - name: total_target_margin
+        description: "Total target margin."
+      - name: avg_daily_target_revenue
+        description: "Average target revenue."
+      - name: avg_daily_target_cost
+        description: "Average target cost."
+      - name: planned_cost_pct
+        description: "Total target cost divided by total target revenue when total target revenue is above 0, otherwise empty."
+      - name: planned_margin_pct
+        description: "Total target margin divided by total target revenue when total target revenue is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_inventory_health
+    description: "Stock movement by day, location and product: opening, received, transferred, sold, wasted and closing quantities and values, against the reorder point. Grain: one row per snapshot_date, location_key, product_key. Dynamic table in the reporting project; reads dim_product, fact_inventory, dim_location."
+    columns:
+      - name: snapshot_date
+        description: "Inventory snapshot date"
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: location_region
+        description: "Region."
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product display name"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: beginning_qty
+        description: "Total beginning inventory quantity."
+      - name: received_qty
+        description: "Total received quantity."
+      - name: transferred_in_qty
+        description: "Total transferred in quantity."
+      - name: transferred_out_qty
+        description: "Total transferred out quantity."
+      - name: sold_qty
+        description: "Total sold quantity."
+      - name: waste_qty
+        description: "Total waste quantity."
+      - name: ending_qty
+        description: "Total ending inventory quantity."
+      - name: beginning_value
+        description: "Total beginning inventory value."
+      - name: ending_value
+        description: "Total ending inventory value."
+      - name: avg_unit_cost
+        description: "Average None."
+      - name: reorder_point
+        description: "Total reorder point."
+      - name: reorder_quantity
+        description: "Total reorder quantity."
+      - name: below_reorder_flag_count
+        description: "Total 1 when FI.IS_BELOW_REORDER_POINT, otherwise 0."
+      - name: out_of_stock_flag_count
+        description: "Total 1 when FI.IS_OUT_OF_STOCK, otherwise 0."
+      - name: days_of_supply_reported
+        description: "Total days of supply."
+      - name: forward_days_of_supply
+        description: "Total ending inventory quantity divided by total sold quantity (empty when that is zero) when total sold quantity is above 0, otherwise empty."
+      - name: inventory_turn_ratio
+        description: "Total sold quantity divided by (total beginning inventory quantity plus total ending inventory quantity) divided by 2 (empty when that is zero) when (total beginning inventory quantity plus total ending inventory quantity) is above 0, otherwise empty."
+      - name: shrinkage_pct
+        description: "Total waste quantity divided by total beginning inventory quantity plus total received quantity plus total transferred in quantity (empty when that is zero) when (total beginning inventory quantity plus total received quantity plus total transferred in quantity) is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_inventory_status
+    description: "Current stock position of each product at each location, with a stock status and whether it is below its reorder point or out of stock. Grain: one row per product_key, location_key, snapshot_date. Dynamic table in the reporting project; reads fact_inventory, dim_product, dim_location."
+    columns:
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+      - name: product_id
+        description: "Business identifier; part of the key of the inventory."
+      - name: product_name
+        description: "Product display name"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: product_type
+        description: "Type (Food, Beverage, Alcohol, Merchandise, Combo)"
+      - name: product_is_active
+        description: "Is active."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: region
+        description: "Geographic region"
+      - name: snapshot_date
+        description: "Inventory snapshot date"
+      - name: stock_status
+        description: "Stock status (In Stock, Low Stock, Out of Stock, Overstock)"
+      - name: current_quantity
+        description: "Ending inventory quantity."
+      - name: current_value
+        description: "Ending inventory value."
+      - name: unit_cost
+        description: "Cost per unit"
+      - name: reorder_point
+        description: "Reorder threshold quantity"
+      - name: reorder_quantity
+        description: "Standard reorder quantity"
+      - name: is_below_reorder_point
+        description: "True if below reorder point"
+      - name: is_out_of_stock
+        description: "True if quantity is zero"
+      - name: days_of_supply
+        description: "Estimated days of supply"
+      - name: last_day_sold_qty
+        description: "Sold quantity."
+      - name: last_day_waste_qty
+        description: "Waste quantity."
+      - name: last_day_received_qty
+        description: "Received quantity."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_product_daypart_performance
+    description: "Sales of each product by time of day (daypart), location and day: units, sales, discounts, cost, profit and loyalty points. Grain: one row per date_key, location_key, product_key, daypart. Dynamic table in the reporting project; reads dim_date, dim_product, dim_time, fact_order, dim_location."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: order_date
+        description: "Full date."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: market
+        description: "Market/DMA"
+      - name: region
+        description: "Geographic region"
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product display name"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: category_level_2
+        description: "Second level of the product hierarchy, for example a category."
+      - name: daypart
+        description: "Operational daypart (Breakfast, Lunch, Dinner, Late Night)"
+      - name: units_sold
+        description: "Total quantity."
+      - name: gross_sales_amount
+        description: "Total sales amount."
+      - name: discount_amount
+        description: "Total line discount amount."
+      - name: cogs_amount
+        description: "Total line cost amount."
+      - name: gross_profit_amount
+        description: "Total sales amount less line cost amount."
+      - name: avg_margin_pct
+        description: "Average None."
+      - name: loyalty_points_earned
+        description: "Total loyalty points earned."
+      - name: loyalty_points_redeemed
+        description: "Total loyalty points redeemed."
+      - name: customized_line_count
+        description: "Total 1 when FO.HAS_MODIFICATIONS, otherwise 0."
+      - name: returned_revenue
+        description: "Total sales amount when FO.IS_RETURNED, otherwise 0."
+      - name: returned_line_count
+        description: "Total 1 when FO.IS_RETURNED, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_product_performance_daily
+    description: "Daily sales and returns of each product: units, revenue, returns and estimated gross profit and margin. Grain: one row per report_date, product_sku. Dynamic table in the reporting project; reads fact_order, dim_product."
+    columns:
+      - name: report_date
+        description: "Report date, or report date when empty."
+      - name: product_name
+        description: "Product display name"
+      - name: product_sku
+        description: "Product ID."
+      - name: category
+        description: "Category level 1."
+      - name: units_sold
+        description: "0 when units sold is empty, otherwise units sold."
+      - name: revenue
+        description: "0 when revenue is empty, otherwise revenue."
+      - name: units_returned
+        description: "0 when units returned is empty, otherwise units returned."
+      - name: refund_amount
+        description: "0 when refund amount is empty, otherwise refund amount."
+      - name: return_rate_units
+        description: "0 when units sold is 0 and not (units returned is empty), otherwise units returned divided by units sold."
+      - name: return_rate_value
+        description: "0 when revenue is 0 and not (refund amount is empty), otherwise refund amount divided by revenue."
+      - name: estimated_cogs
+        description: "0 when cogs is empty, otherwise cogs."
+      - name: estimated_gross_profit
+        description: "(0 when revenue is empty, otherwise revenue less 0 when cogs is empty, otherwise cogs)."
+      - name: gross_margin_pct
+        description: "0 when 0 when revenue is empty, otherwise revenue is 0 and not ((0 when revenue is empty, otherwise revenue less 0 when cogs is empty, otherwise cogs) is empty), otherwise (0 when revenue is empty, otherwise revenue less 0 when cogs is empty, otherwise cogs) divided by 0 when revenue is empty, otherwise revenue."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_inventory
+    description: "Staging view of closing stock, sales and waste by product, location and day, used by the supply chain reports. Not for direct reporting. Grain: one row per product, location and day. View in the reporting project; reads fact_inventory."
+    columns:
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+      - name: ending_inventory_qty
+        description: "Quantity at end of day"
+      - name: sold_qty
+        description: "Quantity sold during day"
+      - name: waste_qty
+        description: "Quantity wasted/spoiled"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_price_list_current
+    description: "The prices currently in force on each price list, by product, minimum quantity and currency. Grain: one row per price_list_id, product_name, minimum_quantity, currency_code. Dynamic table in the reporting project; reads fact_price, dim_product, dim_currency."
+    columns:
+      - name: price_list_id
+        description: "Price list ID."
+      - name: price_list_name
+        description: "Price list name."
+      - name: product_name
+        description: "Product display name"
+      - name: minimum_quantity
+        description: "Minimum quantity."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: unit_price
+        description: "Unit price."
+      - name: valid_from_date
+        description: "Valid from date."
+      - name: valid_to_date
+        description: "Last day the price applies; empty while it is still in force."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

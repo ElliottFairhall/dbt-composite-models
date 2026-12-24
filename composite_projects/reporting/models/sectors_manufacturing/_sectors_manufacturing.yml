@@ -1,0 +1,24 @@
+version: 2
+
+models:
+
+  - name: dt_equipment_downtime_monthly
+    description: "Maintenance jobs by month, equipment, currency and job type: number of jobs, downtime hours and parts cost. Grain: one row per month_start_date, equipment_name, currency_code, job_type. Dynamic table in the reporting project; reads fact_maintenance_job, dim_equipment, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of opened date."
+      - name: equipment_name
+        description: "Equipment name."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: job_type
+        description: "Job type."
+      - name: job_count
+        description: "Number of rows."
+      - name: downtime_hours
+        description: "Total downtime hours."
+      - name: parts_cost
+        description: "Total parts cost."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

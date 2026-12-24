@@ -1,0 +1,74 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/SUPPLY_CHAIN/V064__semantic_models/supply_chain_semantic_model.yaml
+name: supply_chain_semantic_model
+description: Semantic model for Supply Chain domain, covering inventory and vendor performance.
+tables:
+- name: inventory
+  description: Daily inventory snapshots by product and location.
+  base_table:
+    database: MODELS_DB
+    schema: PRODUCTS
+    table: FACT_INVENTORY
+  primary_key:
+    columns:
+    - INVENTORY_KEY
+  time_dimensions:
+  - name: snapshot_date
+    expr: SNAPSHOT_DATE
+    data_type: DATE
+  dimensions:
+  - name: product_key
+    expr: PRODUCT_KEY
+    data_type: VARCHAR
+  - name: location_key
+    expr: LOCATION_KEY
+    data_type: VARCHAR
+  - name: stock_status
+    expr: STOCK_STATUS
+    data_type: VARCHAR
+    sample_values:
+    - In Stock
+    - Low Stock
+    - Out of Stock
+    - Overstock
+  facts:
+  - name: quantity_on_hand
+    expr: ENDING_INVENTORY_QTY
+    data_type: NUMBER
+    synonyms:
+    - stock_level
+    - inventory_count
+  - name: inventory_value
+    expr: ENDING_INVENTORY_VALUE
+    data_type: NUMBER
+    synonyms:
+    - stock_value
+  metrics:
+  - name: total_inventory_value
+    expr: SUM(inventory_value)
+    description: Total value of inventory on hand.
+  - name: avg_quantity
+    expr: AVG(quantity_on_hand)
+    description: Average daily inventory quantity.
+  - name: stockout_days
+    expr: COUNT(CASE WHEN stock_status = 'Out of Stock' THEN 1 END)
+    description: Number of days with zero stock.
+- name: vendors
+  description: Vendor dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: REFERENCE_DATA
+    table: DIM_VENDOR
+  primary_key:
+    columns:
+    - VENDOR_KEY
+  dimensions:
+  - name: vendor_key
+    expr: VENDOR_KEY
+    data_type: VARCHAR
+  - name: vendor_name
+    expr: VENDOR_NAME
+    data_type: VARCHAR
+    synonyms:
+    - supplier
+relationships: null

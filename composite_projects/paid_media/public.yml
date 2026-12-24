@@ -1,0 +1,6 @@
+models:
+- dim_ad__paid_media
+- dim_ad_account__paid_media
+- dim_ad_campaign
+- dim_ad_platform
+- fact_ad_performance_daily__paid_media

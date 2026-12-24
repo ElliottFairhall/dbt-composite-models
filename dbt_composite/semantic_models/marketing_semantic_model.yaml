@@ -1,0 +1,100 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/MARKETING/V064__semantic_models/marketing_semantic_model.yaml
+name: marketing_semantic_model
+description: Semantic model for Marketing domain, covering ad performance and campaigns.
+tables:
+- name: ad_performance
+  description: Daily ad performance metrics by platform and campaign.
+  base_table:
+    database: MODELS_DB
+    schema: MARKETING
+    table: FACT_AD_PERFORMANCE_DAILY
+  primary_key:
+    columns:
+    - AD_PERFORMANCE_KEY
+  time_dimensions:
+  - name: date
+    expr: PERFORMANCE_DATE
+    data_type: DATE
+  dimensions:
+  - name: platform
+    expr: PLATFORM
+    data_type: VARCHAR
+    sample_values:
+    - Google Ads
+    - Facebook Ads
+    - LinkedIn
+    - TikTok
+  - name: campaign_key
+    expr: CAMPAIGN_KEY
+    data_type: VARCHAR
+  facts:
+  - name: spend
+    expr: SPEND_AMOUNT
+    data_type: NUMBER
+    synonyms:
+    - cost
+    - investment
+    - ad_spend
+  - name: impressions
+    expr: IMPRESSIONS
+    data_type: NUMBER
+    synonyms:
+    - views
+  - name: clicks
+    expr: CLICKS
+    data_type: NUMBER
+    synonyms:
+    - traffic
+  - name: conversions
+    expr: CONVERSIONS
+    data_type: NUMBER
+    synonyms:
+    - leads
+    - purchases
+    - actions
+  metrics:
+  - name: total_spend
+    expr: SUM(spend)
+    description: Total ad spend.
+    synonyms:
+    - marketing_cost
+  - name: total_impressions
+    expr: SUM(impressions)
+    description: Total ad impressions.
+  - name: ctr
+    expr: SUM(clicks) / NULLIF(SUM(impressions), 0)
+    description: Click-through rate.
+    synonyms:
+    - click_rate
+  - name: cpa
+    expr: SUM(spend) / NULLIF(SUM(conversions), 0)
+    description: Cost per acquisition.
+    synonyms:
+    - cost_per_action
+    - cost_per_conversion
+- name: campaigns
+  description: Campaign dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: REFERENCE_DATA
+    table: DIM_CAMPAIGN
+  primary_key:
+    columns:
+    - CAMPAIGN_KEY
+  dimensions:
+  - name: campaign_key
+    expr: CAMPAIGN_KEY
+    data_type: VARCHAR
+  - name: campaign_name
+    expr: CAMPAIGN_NAME
+    data_type: VARCHAR
+relationships:
+- name: performance_to_campaigns
+  left_table: ad_performance
+  right_table: campaigns
+  relationship_columns:
+  - left_column: campaign_key
+    right_column: campaign_key
+  relationship_type: many_to_one
+  join_type: left_outer

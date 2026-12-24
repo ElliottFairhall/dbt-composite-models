@@ -1,0 +1,21 @@
+version: 2
+
+unit_tests:
+  - name: utilisation_counts_approved_time_that_still_exists
+    description: "Utilisation is billable over logged hours from approved and invoiced time; drafts and rows deleted at source are left out."
+    model: fact_utilization_monthly
+    given:
+      - input: ref('fact_timesheet_entry')
+        rows:
+          - {timesheet_entry_key: a, employee_key: e1, work_date: 2026-03-02, entry_status: Approved, is_deleted: false,
+             hours: 8, billable_hours: 6, bill_amount: 600, cost_amount: 240}
+          - {timesheet_entry_key: b, employee_key: e1, work_date: 2026-03-31, entry_status: Invoiced, is_deleted: false,
+             hours: 2, billable_hours: 0, bill_amount: 0, cost_amount: 60}
+          - {timesheet_entry_key: c, employee_key: e1, work_date: 2026-03-03, entry_status: Draft, is_deleted: false,
+             hours: 5, billable_hours: 5, bill_amount: 500, cost_amount: 200}
+          - {timesheet_entry_key: d, employee_key: e1, work_date: 2026-03-04, entry_status: Approved, is_deleted: true,
+             hours: 7, billable_hours: 7, bill_amount: 700, cost_amount: 280}
+    expect:
+      rows:
+        - {month_start_date: 2026-03-01, employee_key: e1, total_hours: 10, billable_hours: 6, non_billable_hours: 4,
+           utilization_pct: 60, bill_amount: 600, cost_amount: 300, margin_amount: 300}

@@ -1,0 +1,427 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_ad_account_paid_media
+    description: "History of the ad account paid media: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_account_paid_media."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_account_paid_media')}}}]
+  - name: dim_ad_account__paid_media
+    description: "Ad account dimension (SCD2). One current row per account per platform. dbt composite model: Type 2 dimension; key account_key is a hash of the business key (account_id, platform); feed INTEGRATED_DB.PAID_MEDIA.stg_dim_ad_account."
+    config:
+      meta:
+        dq:
+          key: account_key
+          required: [account_key, account_id, platform]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: account_key}
+    columns:
+      - name: account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: platform_key
+        description: "FK to PAID_MEDIA.DIM_AD_PLATFORM Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_platform'), field: platform_key}
+              config: {where: "platform_key <> '-1'"}
+      - name: account_durable_key
+        description: "The same for every version of one account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff of tracked attributes: ACCOUNT_NAME, STATUS, SPEND_CAP"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: account_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "account_key <> '-1'"}
+      - name: platform
+        description: "Platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "account_key <> '-1'"}
+      - name: account_name
+        description: "Ad account display name"
+      - name: currency
+        description: "ISO 4217 billing currency code"
+      - name: timezone
+        description: "Account timezone"
+      - name: status
+        description: "Account status: active | disabled | unsettled"
+      - name: business_id
+        description: "Parent business or MCC account ID"
+      - name: spend_cap
+        description: "Total spend cap (NULL = unlimited)"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_ad_campaign
+    description: "History of the ad campaign: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_campaign."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_campaign')}}}]
+  - name: dim_ad_campaign
+    description: "Ad campaign dimension (SCD2). Tracks changes to campaign name, status, objective, and budget. dbt composite model: Type 2 dimension; key campaign_key is a hash of the business key (campaign_id, platform); feed INTEGRATED_DB.PAID_MEDIA.stg_dim_ad_campaign."
+    config:
+      meta:
+        dq:
+          key: campaign_key
+          required: [campaign_key, campaign_id, platform]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: campaign_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: campaign_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: account_key
+        description: "FK to PAID_MEDIA.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__paid_media'), field: account_key}
+      - name: platform_key
+        description: "FK to PAID_MEDIA.DIM_AD_PLATFORM Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_platform'), field: platform_key}
+              config: {where: "platform_key <> '-1'"}
+      - name: campaign_durable_key
+        description: "The same for every version of one campaign."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff of tracked attributes: CAMPAIGN_NAME, STATUS, OBJECTIVE, BUDGET_DAILY, BID_STRATEGY"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: campaign_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "campaign_key <> '-1'"}
+      - name: account_id
+        description: "Ad account natural key (denormalised)"
+      - name: platform
+        description: "Platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "campaign_key <> '-1'"}
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: objective
+        description: "Campaign objective"
+      - name: status
+        description: "Campaign status: active | paused | deleted | archived"
+      - name: budget_type
+        description: "Budget type: daily | lifetime"
+      - name: budget_daily
+        description: "Daily budget amount"
+      - name: budget_lifetime
+        description: "Lifetime budget amount"
+      - name: start_date
+        description: "Campaign start date"
+      - name: end_date
+        description: "Campaign end date"
+      - name: bid_strategy
+        description: "Bid strategy"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_ad_paid_media
+    description: "History of the ad paid media: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_paid_media."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_paid_media')}}}]
+  - name: dim_ad__paid_media
+    description: "Ad (creative) dimension (SCD2). Tracks changes to ad name, status, and creative attributes. ADSET_NAME denormalised for reporting convenience. dbt composite model: Type 2 dimension; key ad_key is a hash of the business key (ad_id, platform); feed INTEGRATED_DB.PAID_MEDIA.stg_dim_ad."
+    config:
+      meta:
+        dq:
+          key: ad_key
+          required: [ad_key, ad_id, platform]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: ad_key}
+    columns:
+      - name: ad_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "FK to PAID_MEDIA.DIM_AD_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_campaign'), field: campaign_key}
+      - name: platform_key
+        description: "FK to PAID_MEDIA.DIM_AD_PLATFORM Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_platform'), field: platform_key}
+              config: {where: "platform_key <> '-1'"}
+      - name: ad_durable_key
+        description: "The same for every version of one ad."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff of tracked attributes: AD_NAME, STATUS, CREATIVE_TYPE, HEADLINE, CTA"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: ad_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_key <> '-1'"}
+      - name: adset_id
+        description: "Ad set natural key (denormalised)"
+      - name: campaign_id
+        description: "Campaign natural key (denormalised)"
+      - name: platform
+        description: "Platform identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_key <> '-1'"}
+      - name: ad_name
+        description: "Ad display name"
+      - name: status
+        description: "Ad status: active | paused | deleted | archived | disapproved"
+      - name: creative_type
+        description: "Creative format: image | video | carousel | collection | responsive | text | app"
+      - name: headline
+        description: "Primary headline text"
+      - name: body_text
+        description: "Body/description copy"
+      - name: cta
+        description: "Call-to-action label"
+      - name: destination_url
+        description: "Final destination URL"
+      - name: creative_id
+        description: "Creative/asset ID for deduplication across variants"
+      - name: adset_name
+        description: "Ad set/group name (denormalised)"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: account_id
+        description: "Business identifier of the ad account the ad belongs to; used to find the account's key."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_ad_performance_daily__paid_media
+    description: "Daily ad performance fact. Mutable — re-stated rows from platforms are upserted on (REPORT_DATE, AD_ID, PLATFORM). Computed efficiency metrics (CTR, CPC, CPM, ROAS) calculated at load time. dbt composite model: Fact; key ad_perf_key is a hash of the grain (report_date, ad_id, platform); feed INTEGRATED_DB.PAID_MEDIA.stg_fact_ad_performance_daily."
+    config:
+      meta:
+        dq:
+          key: ad_perf_key
+          required: [ad_perf_key, report_date, ad_id, platform]
+          non_negative: [impressions, clicks, spend, conversions, video_views, video_completions]
+          freshness: {column: load_timestamp}
+          dup_feed: [paid_media, stg_fact_ad_performance_daily]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ad_perf_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: ad_key
+        description: "FK to PAID_MEDIA.DIM_AD Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad__paid_media'), field: ad_key}
+      - name: campaign_key
+        description: "FK to PAID_MEDIA.DIM_AD_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_campaign'), field: campaign_key}
+      - name: account_key
+        description: "FK to PAID_MEDIA.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__paid_media'), field: account_key}
+      - name: platform_key
+        description: "FK to PAID_MEDIA.DIM_AD_PLATFORM Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_platform'), field: platform_key}
+              config: {where: "platform_key <> '-1'"}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: cpa
+        description: "Cost per acquisition: DIV0(SPEND, CONVERSIONS)"
+      - name: cpc
+        description: "Cost per click: DIV0(SPEND, CLICKS)"
+      - name: cpm
+        description: "Cost per mille: DIV0(SPEND * 1000, IMPRESSIONS)"
+      - name: ctr
+        description: "Click-through rate: DIV0(CLICKS, IMPRESSIONS)"
+      - name: roas
+        description: "Return on ad spend: DIV0(CONVERSION_VALUE, SPEND)"
+      - name: video_completion_rate
+        description: "Video completion rate: DIV0(VIDEO_COMPLETIONS, VIDEO_VIEWS)"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: report_date
+        description: "Performance report date (natural key component)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: ad_id
+        description: "Ad natural key (denormalised for deduplication)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: platform
+        description: "Platform identifier (first-class reporting dimension)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: campaign_id
+        description: "Business identifier of the ad campaign; used to find `campaign_key`."
+      - name: account_id
+        description: "Business identifier of the ad account; used to find `account_key`."
+      - name: impressions
+        description: "Total impressions"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: clicks
+        description: "Total link clicks"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: spend
+        description: "Total spend in account currency"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversions
+        description: "Total tracked conversions"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversion_value
+        description: "Total conversion value (revenue attributed)"
+      - name: reach
+        description: "Unique users reached"
+      - name: frequency
+        description: "Average impressions per unique user"
+      - name: video_views
+        description: "Total video views"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: video_completions
+        description: "Total video play-to-completions"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: adset_id
+        description: "Business identifier of the ad set the performance belongs to."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_ad_platform
+    description: "Static platform lookup dimension. One row per paid media platform. Seeded by SP_LOAD_DIM_AD_PLATFORM. No SCD2 — platform metadata changes are overwritten in place. dbt composite model: table built by its own SQL."
+    config:
+      meta:
+        dq:
+          key: platform_key
+          required: [platform_key, platform]
+          accepted:
+            platform_category: [social, search]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: platform_key}
+    columns:
+      - name: platform_key
+        description: "Key of the advertising platform."
+        data_tests: [unique, not_null]
+      - name: platform
+        description: "Short code of the advertising platform."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "platform_key <> '-1'"}
+      - name: platform_category
+        description: "Kind of advertising the platform sells: search or social."
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["social", "search"]}
+              config: {severity: warn}

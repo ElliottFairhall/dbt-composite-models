@@ -1,0 +1,143 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: subscriptions_semantic_model
+description: "Recurring revenue: MRR movements, monthly retention and subscription invoices."
+tables:
+- name: mrr_movements
+  description: "Each change to a subscription's monthly recurring revenue."
+  base_table:
+    database: MODELS_DB
+    schema: SUBSCRIPTIONS
+    table: FACT_SUBSCRIPTION_MRR_MOVEMENT
+  primary_key:
+    columns:
+    - MRR_MOVEMENT_KEY
+  time_dimensions:
+  - name: event_date
+    expr: EVENT_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: subscription_key
+    expr: SUBSCRIPTION_KEY
+    data_type: VARCHAR
+  - name: plan_key
+    expr: PLAN_KEY
+    data_type: VARCHAR
+  - name: currency
+    expr: CURRENCY
+    data_type: VARCHAR
+  - name: movement_type
+    expr: MOVEMENT_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - "new"
+    - "expansion"
+    - "contraction"
+    - "churn"
+    - "reactivation"
+  facts:
+  - name: mrr_change
+    expr: MRR_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: net_new_mrr
+    expr: SUM(mrr_change)
+    description: "Net change in MRR."
+  - name: new_mrr
+    expr: SUM(CASE WHEN movement_type = 'new' THEN mrr_change ELSE 0 END)
+    description: "MRR from new subscriptions."
+  - name: churned_mrr
+    expr: SUM(CASE WHEN movement_type = 'churn' THEN mrr_change ELSE 0 END)
+    description: "MRR lost to cancellations (negative)."
+- name: revenue_retention
+  description: "MRR roll-forward and retention per month and currency."
+  base_table:
+    database: MODELS_DB
+    schema: SUBSCRIPTIONS
+    table: FACT_REVENUE_RETENTION_MONTHLY
+  primary_key:
+    columns:
+    - REVENUE_RETENTION_KEY
+  time_dimensions:
+  - name: month
+    expr: MONTH_START_DATE
+    data_type: DATE
+  dimensions:
+  - name: currency
+    expr: CURRENCY
+    data_type: VARCHAR
+  facts:
+  - name: opening_mrr
+    expr: OPENING_MRR
+    data_type: NUMBER
+  - name: closing_mrr
+    expr: CLOSING_MRR
+    data_type: NUMBER
+  - name: expansion_mrr
+    expr: EXPANSION_MRR
+    data_type: NUMBER
+  - name: contraction_mrr
+    expr: CONTRACTION_MRR
+    data_type: NUMBER
+  - name: churned_mrr
+    expr: CHURNED_MRR
+    data_type: NUMBER
+  metrics:
+  - name: mrr
+    expr: SUM(closing_mrr)
+    description: "MRR at month end; do not add across months."
+    synonyms:
+    - arr_base
+  - name: gross_revenue_retention
+    expr: (SUM(opening_mrr) + SUM(contraction_mrr) + SUM(churned_mrr)) / NULLIF(SUM(opening_mrr), 0)
+    description: "Opening MRR kept, before expansion."
+    synonyms:
+    - grr
+  - name: net_revenue_retention
+    expr: (SUM(opening_mrr) + SUM(expansion_mrr) + SUM(contraction_mrr) + SUM(churned_mrr)) / NULLIF(SUM(opening_mrr), 0)
+    description: "Opening MRR kept, with expansion."
+    synonyms:
+    - nrr
+- name: subscription_invoices
+  description: "Subscription invoices and their collection."
+  base_table:
+    database: MODELS_DB
+    schema: SUBSCRIPTIONS
+    table: FACT_INVOICE
+  primary_key:
+    columns:
+    - INVOICE_KEY
+  time_dimensions:
+  - name: due_date
+    expr: DUE_DATE
+    data_type: DATE
+  dimensions:
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+  - name: currency
+    expr: CURRENCY
+    data_type: VARCHAR
+  - name: dunning_status
+    expr: DUNNING_STATUS
+    data_type: VARCHAR
+  facts:
+  - name: amount_due
+    expr: AMOUNT_DUE
+    data_type: NUMBER
+  - name: amount_paid
+    expr: AMOUNT_PAID
+    data_type: NUMBER
+  - name: amount_remaining
+    expr: AMOUNT_REMAINING
+    data_type: NUMBER
+  metrics:
+  - name: billed
+    expr: SUM(amount_due)
+    description: "Amount invoiced."
+  - name: collection_rate
+    expr: SUM(amount_paid) / NULLIF(SUM(amount_due), 0)
+    description: "Share of the invoiced amount paid."

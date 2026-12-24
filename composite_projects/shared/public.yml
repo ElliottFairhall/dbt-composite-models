@@ -1,0 +1,4 @@
+models:
+- bridge_customer_identity
+- bridge_customer_match
+- dim_customer

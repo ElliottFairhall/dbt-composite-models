@@ -1,0 +1,96 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/FINANCE/V064__semantic_models/finance_semantic_model.yaml
+name: finance_semantic_model
+description: Semantic model for Finance domain, covering General Ledger and P&L metrics.
+tables:
+- name: general_ledger
+  description: Granular GL transactions.
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: FACT_GENERAL_LEDGER
+  primary_key:
+    columns:
+    - GL_TRANSACTION_KEY
+  time_dimensions:
+  - name: transaction_date
+    expr: TRANSACTION_TIMESTAMP
+    data_type: TIMESTAMP
+  dimensions:
+  - name: gl_account_key
+    expr: GL_ACCOUNT_KEY
+    data_type: VARCHAR
+  - name: transaction_type
+    expr: TRANSACTION_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - Journal Entry
+    - Invoice
+    - Bill
+    - Payment
+  - name: department
+    expr: DEPARTMENT_NAME
+    data_type: VARCHAR
+  facts:
+  - name: amount
+    expr: NET_AMOUNT
+    data_type: NUMBER
+  - name: debit
+    expr: DEBIT_AMOUNT
+    data_type: NUMBER
+  - name: credit
+    expr: CREDIT_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: total_debit
+    expr: SUM(debit)
+    description: Total debit amount.
+  - name: total_credit
+    expr: SUM(credit)
+    description: Total credit amount.
+  - name: net_balance
+    expr: SUM(amount)
+    description: Net balance (Debits - Credits).
+    synonyms:
+    - net_amount
+- name: gl_accounts
+  description: Chart of Accounts dimension.
+  base_table:
+    database: MODELS_DB
+    schema: FINANCE
+    table: DIM_GL_ACCOUNT
+  primary_key:
+    columns:
+    - GL_ACCOUNT_KEY
+  dimensions:
+  - name: gl_account_key
+    expr: GL_ACCOUNT_KEY
+    data_type: VARCHAR
+  - name: account_name
+    expr: ACCOUNT_NAME
+    data_type: VARCHAR
+  - name: account_type
+    expr: ACCOUNT_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - Asset
+    - Liability
+    - Equity
+    - Revenue
+    - Expense
+  - name: account_sub_type
+    expr: ACCOUNT_SUB_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - Current Assets
+    - Long Term Liabilities
+    - Operating Expense
+relationships:
+- name: gl_to_accounts
+  left_table: general_ledger
+  right_table: gl_accounts
+  relationship_columns:
+  - left_column: gl_account_key
+    right_column: gl_account_key
+  relationship_type: many_to_one
+  join_type: left_outer

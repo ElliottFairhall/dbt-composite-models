@@ -1,0 +1,4 @@
+demo_batch,load_timestamp,message_id,ticket_id,message_sequence,message_timestamp,author_type,author_agent_id,author_customer_id,message_type,is_public,is_internal,is_automated,message_body,message_body_plain_text,message_length,word_count,attachment_count,attachment_urls,has_attachments,channel,via_reference,sentiment_score,sentiment_category,urgency_score,intent_primary,intent_confidence,time_since_last_message_minutes,is_first_response,email_from,email_to,email_cc,email_subject,status_change_from,status_change_to,did_change_status,loaded_timestamp,source_system,batch_id
+1,2026-01-02 00:00:00,M1,T1,,2026-01-01 09:30:00,,A1,,,,,,We are looking,,,,,,,,,,,,,,,,,,,,,,,,zendesk,
+1,2026-01-02 00:00:00,M2,T3,,2026-01-01 11:00:00,,,C1,,,,,Still stuck,,,,,,,,,,,,,,,,,,,,,,,,zendesk,
+2,2026-01-11 00:00:00,M3,T1,,2026-01-10 12:00:00,,A1,,,,,,Solved for you,,,,,,,,,,,,,,,,,,,,,,,,zendesk,

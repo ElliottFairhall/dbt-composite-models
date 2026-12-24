@@ -1,0 +1,4 @@
+models:
+- fact_food_safety_check
+- fact_order_table_service
+- fact_table_reservation

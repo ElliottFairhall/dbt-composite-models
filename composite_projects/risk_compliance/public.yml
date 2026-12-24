@@ -1,0 +1,4 @@
+models:
+- dim_risk
+- fact_control_test
+- fact_data_request

@@ -1,0 +1,6 @@
+models:
+- dim_subscription
+- dim_subscription_plan
+- fact_invoice
+- fact_subscription_mrr_movement
+- fact_usage_record

@@ -1,0 +1,4 @@
+demo_batch,load_timestamp,agent_id,employee_id,agent_name,agent_email,agent_role,agent_tier,specialties,languages_supported,certifications,team_name,team_id,territory,shift,is_active,status,max_concurrent_tickets,average_resolution_time_hours,average_csat_score,total_tickets_resolved,first_response_time_minutes,hire_date,training_completion_date,last_active_date,record_created_timestamp,record_updated_timestamp,source_system,batch_id
+1,2026-01-02 00:00:00,A1,E1,Ann Agent,ann@example.com,,,,,,Tier 1,,,,,,,,,,,,,,2026-01-01 00:00:00,2026-01-01 00:00:00,zendesk,
+2,2026-01-11 00:00:00,A1,E1,Ann Agent,ann@example.com,,,,,,Escalations,,,,,,,,,,,,,,2026-01-01 00:00:00,2026-01-10 00:00:00,zendesk,
+3,2026-01-21 00:00:00,A2,E2,Bob Agent,bob@example.com,,,,,,Tier 1,,,,,,,,,,,,,,2026-01-03 00:00:00,2026-01-03 00:00:00,zendesk,

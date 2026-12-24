@@ -1,0 +1,110 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: customers_semantic_model
+description: "Customer feedback (NPS, ratings), acquisition cost and the monthly customer lifecycle."
+tables:
+- name: feedback
+  description: "Survey answers and reviews."
+  base_table:
+    database: MODELS_DB
+    schema: MARKETING
+    table: FACT_CUSTOMER_FEEDBACK
+  primary_key:
+    columns:
+    - FEEDBACK_KEY
+  dimensions:
+  - name: customer_key
+    expr: CUSTOMER_KEY
+    data_type: VARCHAR
+  - name: feedback_source
+    expr: FEEDBACK_SOURCE
+    data_type: VARCHAR
+  - name: feedback_type
+    expr: FEEDBACK_TYPE
+    data_type: VARCHAR
+  facts:
+  - name: nps_value
+    expr: NPS_VALUE
+    data_type: NUMBER
+  - name: rating_score
+    expr: RATING_SCORE
+    data_type: NUMBER
+  - name: sentiment_score
+    expr: SENTIMENT_SCORE
+    data_type: NUMBER
+  metrics:
+  - name: nps
+    expr: 100.0 * (SUM(CASE WHEN nps_value >= 9 THEN 1 ELSE 0 END) - SUM(CASE WHEN nps_value <= 6 THEN 1 ELSE 0 END)) / NULLIF(COUNT(nps_value), 0)
+    description: "Net Promoter Score: % promoters (9-10) less % detractors (0-6)."
+    synonyms:
+    - net_promoter_score
+  - name: nps_responses
+    expr: COUNT(nps_value)
+    description: "Answers to the NPS question."
+  - name: average_rating
+    expr: AVG(rating_score)
+    description: "Average rating."
+- name: acquisition
+  description: "Marketing spend and new customers per month."
+  base_table:
+    database: MODELS_DB
+    schema: MARKETING
+    table: FACT_CUSTOMER_ACQUISITION_MONTHLY
+  primary_key:
+    columns:
+    - CUSTOMER_ACQUISITION_KEY
+  time_dimensions:
+  - name: month
+    expr: MONTH_START_DATE
+    data_type: DATE
+  dimensions:
+  facts:
+  - name: marketing_spend
+    expr: MARKETING_SPEND
+    data_type: NUMBER
+  - name: new_customers
+    expr: NEW_CUSTOMERS
+    data_type: NUMBER
+  - name: revenue_first_90_days
+    expr: REVENUE_FIRST_90_DAYS
+    data_type: NUMBER
+  metrics:
+  - name: customer_acquisition_cost
+    expr: SUM(marketing_spend) / NULLIF(SUM(new_customers), 0)
+    description: "Blended spend per new customer."
+    synonyms:
+    - cac
+  - name: revenue_90_days_to_cac
+    expr: SUM(revenue_first_90_days) / NULLIF(SUM(marketing_spend), 0)
+    description: "New customers' first-90-day revenue over spend."
+- name: lifecycle
+  description: "Active, new, retained, reactivated and churned customers per month."
+  base_table:
+    database: MODELS_DB
+    schema: ORDERS
+    table: FACT_CUSTOMER_LIFECYCLE_MONTHLY
+  primary_key:
+    columns:
+    - CUSTOMER_LIFECYCLE_KEY
+  time_dimensions:
+  - name: month
+    expr: MONTH_START_DATE
+    data_type: DATE
+  dimensions:
+  facts:
+  - name: active_customers
+    expr: ACTIVE_CUSTOMERS
+    data_type: NUMBER
+  - name: new_customers
+    expr: NEW_CUSTOMERS
+    data_type: NUMBER
+  - name: retained_customers
+    expr: RETAINED_CUSTOMERS
+    data_type: NUMBER
+  - name: churned_customers
+    expr: CHURNED_CUSTOMERS
+    data_type: NUMBER
+  metrics:
+  - name: customer_churn_rate
+    expr: SUM(churned_customers) / NULLIF(SUM(retained_customers) + SUM(churned_customers), 0)
+    description: "Last month's customers who did not order this month."

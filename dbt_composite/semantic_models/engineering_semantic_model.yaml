@@ -1,0 +1,184 @@
+# Semantic model for the composite dbt models (Cortex Analyst format). Written for the composite
+# models; run_semantic_check.py confirms every column against the built tables.
+name: engineering_semantic_model
+description: "Software delivery: deployments (DORA frequency and change failure), pull requests and issues."
+tables:
+- name: deployments
+  description: "Each deployment."
+  base_table:
+    database: MODELS_DB
+    schema: ENGINEERING
+    table: FACT_DEPLOYMENT
+  primary_key:
+    columns:
+    - DEPLOYMENT_KEY
+  time_dimensions:
+  - name: deployed_at
+    expr: DEPLOYED_AT
+    data_type: TIMESTAMP
+  dimensions:
+  - name: repo_key
+    expr: REPO_KEY
+    data_type: VARCHAR
+  - name: environment
+    expr: ENVIRONMENT
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+  - name: is_production
+    expr: IS_PRODUCTION
+    data_type: BOOLEAN
+  - name: rollback_flag
+    expr: ROLLBACK_FLAG
+    data_type: BOOLEAN
+  - name: is_success
+    expr: IS_SUCCESS
+    data_type: BOOLEAN
+  facts:
+  - name: deploy_duration_seconds
+    expr: DEPLOY_DURATION_SECONDS
+    data_type: NUMBER
+  metrics:
+  - name: deployments
+    expr: COUNT(*)
+    description: "Number of deployments."
+    synonyms:
+    - deployment_frequency
+  - name: change_failure_rate
+    expr: AVG(CASE WHEN NOT is_success OR rollback_flag THEN 1 ELSE 0 END)
+    description: "Share of deployments that failed or were rolled back."
+- name: pull_requests
+  description: "Pull requests and their review and merge times."
+  base_table:
+    database: MODELS_DB
+    schema: ENGINEERING
+    table: FACT_PULL_REQUEST
+  primary_key:
+    columns:
+    - PR_KEY
+  time_dimensions:
+  - name: created_at
+    expr: CREATED_AT
+    data_type: TIMESTAMP
+  dimensions:
+  - name: repo_key
+    expr: REPO_KEY
+    data_type: VARCHAR
+  - name: status
+    expr: STATUS
+    data_type: VARCHAR
+  facts:
+  - name: cycle_time_hours
+    expr: CYCLE_TIME_HOURS
+    data_type: NUMBER
+  - name: time_to_first_review_hours
+    expr: TIME_TO_FIRST_REVIEW_HOURS
+    data_type: NUMBER
+  - name: lines_added
+    expr: LINES_ADDED
+    data_type: NUMBER
+  - name: lines_removed
+    expr: LINES_REMOVED
+    data_type: NUMBER
+  metrics:
+  - name: average_cycle_time_hours
+    expr: AVG(cycle_time_hours)
+    description: "Hours from opening to merge."
+    synonyms:
+    - lead_time
+- name: issues
+  description: "Issues, bugs and incidents."
+  base_table:
+    database: MODELS_DB
+    schema: ENGINEERING
+    table: FACT_ISSUE
+  primary_key:
+    columns:
+    - ISSUE_KEY
+  time_dimensions:
+  - name: created_at
+    expr: CREATED_AT
+    data_type: TIMESTAMP
+  dimensions:
+  - name: repo_key
+    expr: REPO_KEY
+    data_type: VARCHAR
+  - name: issue_type
+    expr: ISSUE_TYPE
+    data_type: VARCHAR
+  - name: priority
+    expr: PRIORITY
+    data_type: VARCHAR
+  - name: is_bug
+    expr: IS_BUG
+    data_type: BOOLEAN
+  - name: is_incident
+    expr: IS_INCIDENT
+    data_type: BOOLEAN
+  - name: is_resolved
+    expr: IS_RESOLVED
+    data_type: BOOLEAN
+  facts:
+  - name: cycle_time_days
+    expr: CYCLE_TIME_DAYS
+    data_type: NUMBER
+  - name: story_points
+    expr: STORY_POINTS
+    data_type: NUMBER
+  metrics:
+  - name: incidents
+    expr: SUM(CASE WHEN is_incident THEN 1 ELSE 0 END)
+    description: "Number of incidents."
+  - name: average_resolution_days
+    expr: AVG(cycle_time_days)
+    description: "Days to resolve."
+    synonyms:
+    - mean_time_to_restore
+- name: repositories
+  description: "Code repositories."
+  base_table:
+    database: MODELS_DB
+    schema: ENGINEERING
+    table: DIM_REPOSITORY
+  primary_key:
+    columns:
+    - REPO_KEY
+  dimensions:
+  - name: repo_key
+    expr: REPO_KEY
+    data_type: VARCHAR
+  - name: repo_name
+    expr: REPO_NAME
+    data_type: VARCHAR
+  - name: team_name
+    expr: TEAM_NAME
+    data_type: VARCHAR
+  - name: primary_language
+    expr: PRIMARY_LANGUAGE
+    data_type: VARCHAR
+relationships:
+- name: deployments_to_repositories
+  left_table: deployments
+  right_table: repositories
+  relationship_columns:
+  - left_column: repo_key
+    right_column: repo_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: pull_requests_to_repositories
+  left_table: pull_requests
+  right_table: repositories
+  relationship_columns:
+  - left_column: repo_key
+    right_column: repo_key
+  relationship_type: many_to_one
+  join_type: left_outer
+- name: issues_to_repositories
+  left_table: issues
+  right_table: repositories
+  relationship_columns:
+  - left_column: repo_key
+    right_column: repo_key
+  relationship_type: many_to_one
+  join_type: left_outer

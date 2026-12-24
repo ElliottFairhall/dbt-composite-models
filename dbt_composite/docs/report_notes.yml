@@ -1,0 +1,615 @@
+# What each report is for, in plain words. generate_docs.py joins this with what it reads from the report SQL
+# (the columns, how each is calculated) to write docs/reports/ and the report descriptions in the model YAML.
+#
+# purpose:    what the report answers and who uses it; one or two sentences.
+# grain:      the columns that together identify one row. tests/test_report_docs.py checks that each one is a
+#             column the report returns.
+# grain_text: use instead of grain when no set of columns can be checked (for example a staging view).
+# columns:    optional, only where the wording written from the SQL is not enough.
+# calculations: optional, column -> text shown in the Calculation cell instead of the SQL, for a calculation the
+#             parser cannot show (for example one that calls a dbt macro).
+
+dt_billing_health_daily:
+  purpose: "Daily health of invoicing and collection: how much was billed, collected and is still outstanding, how many invoices are paid, overdue or in dunning (chasing for payment), and the rates derived from them."
+  grain: [report_date, currency]
+dt_customer_loyalty_daily:
+  purpose: "Daily view of the loyalty programme: points earned and redeemed, qualifying spend, active members, tier changes, and customers scored for churn risk."
+  grain: [report_date]
+dt_dora_metrics_monthly:
+  purpose: "The four DORA delivery measures by month and team: deployment frequency, lead time for changes, change failure rate and time to restore service, with the pull requests and incidents behind them."
+  grain: [report_month, team_name, source_system]
+dt_ecommerce_sales_daily:
+  purpose: "Daily online sales: gross sales, orders, average order value, web sessions, conversion rate and cart abandonment."
+  grain: [report_date]
+dt_email_campaign_daily:
+  purpose: "Performance of each email campaign by send day: sends, deliveries, opens, clicks, unsubscribes, bounces, conversions and revenue, with the rates derived from them."
+  grain: [send_date, source_system, campaign_name, list_name]
+dt_email_list_health_daily:
+  purpose: "Daily snapshot of each email list: subscribers, net change, new subscribers, unsubscribes, bounces and spam complaints, with a health rating."
+  grain: [snapshot_date, source_system, list_name]
+  columns:
+    health_rating: "Rating of the day: 'poor' when unsubscribes, bounces and spam complaints together exceed 5% of the previous day's subscribers (the day's own subscribers when there is no previous day), 'fair' when they exceed 2%, otherwise 'good'."
+dt_email_programme_monthly:
+  purpose: "Email programme totals by month and campaign type, with each type's share of sends and revenue."
+  grain: [month_start, source_system, campaign_type]
+dt_engineering_velocity_daily:
+  purpose: "Daily engineering throughput by team: pull requests opened and merged, review and cycle times, lines changed, and deployments with their successes and failures."
+  grain: [activity_date, team_name, source_system]
+dt_feature_adoption_monthly:
+  purpose: "How each product feature is used each month: events, unique users, monthly active users, the share of users who used it, and growth on the previous month."
+  grain: [report_month, feature_key, event_name, plan_tier, source_system]
+dt_finance_pl_monthly:
+  purpose: "Monthly profit and loss: revenue, cost of goods sold, gross profit, operating expenses, other income, net income and gross margin."
+  grain: [report_month]
+  columns:
+    total_revenue: "Revenue for the month. The ledger holds income as a credit (negative), so the sign is reversed here to show it as a positive figure."
+dt_hiring_funnel_daily:
+  purpose: "Daily hiring funnel by department: applications reaching each stage from screen to hire, and the conversion between stages."
+  grain: [activity_date, department]
+dt_incident_metrics_monthly:
+  purpose: "Incidents by month and team: counts by priority, how many are resolved or open, resolution rate and mean time to restore, with growth on the previous month."
+  grain: [report_month, team_name, source_system]
+dt_inventory_health_daily:
+  purpose: "Daily stock position of each product across its locations: quantity and value on hand, sold, received and wasted, locations out of stock or below reorder point, and days of supply."
+  grain: [report_date, product_key]
+dt_jira_delivery_daily:
+  purpose: "Daily issue flow by team: issues and story points created and resolved, bugs, cycle times and the net change in the backlog."
+  grain: [activity_date, team_name, source_system]
+dt_location_targets_monthly:
+  purpose: "Monthly performance targets for each location, with the thresholds around them and the location's attributes."
+  grain: [target_month, location_key, target_type]
+dt_marketing_roi_daily:
+  purpose: "Daily marketing return: spend, attributed revenue, new customers and conversions, with the cost of acquiring a customer, return on ad spend and cost per acquisition."
+  grain: [report_date]
+dt_media_mix_monthly:
+  purpose: "Paid media by platform and objective each month: impressions, clicks, spend, conversions and revenue, with each platform's share of the total."
+  grain: [month_start, platform, objective, currency]
+  columns:
+    total_spend: "Spend for the whole month in this currency, added up across every row of the month and currency."
+    total_conversions: "Conversions for the whole month, added up across every row of the month. Conversions are counts, so they are not split by currency."
+    total_conversion_value: "Conversion value for the whole month in this currency, added up across every row of the month and currency."
+    record_updated_timestamp: "When the most recently updated row of the month was last changed."
+dt_paid_media_campaign_daily:
+  purpose: "Daily paid media performance of each campaign on each platform: delivery, spend, conversions and revenue, with click-through, cost and return rates."
+  grain: [report_date, platform, campaign_id, account_name, currency]
+dt_paid_media_performance_daily:
+  purpose: "Daily paid media performance by platform and ad account: delivery, spend, conversions and revenue, with click-through, cost and return rates."
+  grain: [report_date, platform, account_key, currency]
+dt_product_usage_daily:
+  purpose: "Daily product usage: daily, weekly and monthly active users, events and sessions, session length and stickiness (daily users as a share of monthly users)."
+  grain: [activity_date, source_system]
+dt_recruiting_source_monthly:
+  purpose: "Recruiting by source channel and department each month: applications, hires, rejections, withdrawals and offers, with the rates and growth on the previous month."
+  grain: [month_start, source_channel, department]
+dt_revenue_cohort_monthly:
+  purpose: "Retention of subscription cohorts: for each month a cohort started, how many subscriptions and how much recurring revenue remain after each number of months."
+  grain: [cohort_month, currency, period_number]
+  columns:
+    cumulative_cohort_revenue: "Running total of the cohort's retained monthly recurring revenue, from its first period up to and including this one."
+dt_saas_metrics_daily:
+  purpose: "Headline subscription metrics each day: active subscribers, monthly and annual recurring revenue, and average revenue per user."
+  grain: [report_date]
+dt_sales_pipeline_snapshot:
+  purpose: "Daily snapshot of the open sales pipeline: value and count of open opportunities, average deal size, cumulative win rate, and coverage of next month's target."
+  grain: [report_date]
+dt_subscription_churn_daily:
+  purpose: "Daily churn: subscriptions and recurring revenue lost, against those active at the start of the day, as counts and as rates."
+  grain: [report_date, currency]
+dt_subscription_metrics_daily:
+  purpose: "Daily subscription metrics by currency: active subscriptions and customers, recurring revenue, and its movements (new, expansion, contraction, churn and reactivation)."
+  grain: [report_date, currency]
+  columns:
+    prior_day_mrr: "Monthly recurring revenue on the previous reported date in the same currency. Empty on the first date."
+dt_support_metrics_daily:
+  purpose: "Daily support desk volumes and speed: tickets created, solved, open and escalated, by priority, with response and resolution times."
+  grain: [report_date]
+  columns:
+    report_date: "The day the tickets were created, with the time of day removed."
+    median_resolution_hours: "The middle value of the hours from creation to resolution, across tickets created that day that are solved. Unsolved tickets are left out."
+dt_time_to_hire_monthly:
+  purpose: "How long hiring takes by department and seniority each month: average and percentile days to hire, and days between stages."
+  grain: [month_start, department, seniority_level]
+dt_user_retention_daily:
+  purpose: "Product retention by sign-up day: how many users of each daily cohort come back after 1, 7, 14 and 30 days."
+  grain: [cohort_date, source_system]
+dt_vendor_scorecard_monthly:
+  purpose: "Monthly scorecard of each vendor: orders, on-time delivery, quality and risk, with the change on the previous month."
+  grain: [month_start_date, vendor_key]
+  columns:
+    vendor_tier: "'Preferred' when on-time delivery is 95% or more and the quality score is 90 or more; 'Approved' when they are 85% and 75; 'Conditional' when on-time delivery is 70% or more or the quality score is 60 or more; otherwise 'At Risk'. The first rule that fits applies."
+dt_workforce_metrics_monthly:
+  purpose: "Monthly headcount and workforce cost: headcount, terminations and turnover, pay, taxes and benefits, and cost per employee."
+  grain: [report_month]
+dt_agent_performance:
+  purpose: "Lifetime performance of each support agent: tickets handled, resolved and escalated, handling and response times, satisfaction, and resolution and escalation rates."
+  grain: [agent_key]
+dt_agent_performance_weekly:
+  purpose: "Weekly performance of each support agent: tickets assigned and solved, resolution rate, response and resolution times, satisfaction and SLA breaches."
+  grain: [report_week, agent_name, team_name]
+dt_ticket_backlog:
+  purpose: "Support tickets that are still open and how long each has been open, for working the backlog."
+  grain: [support_ticket_key]
+dt_ticket_metrics_daily:
+  purpose: "Support tickets by the day they were created, channel and priority: created, solved, closed and escalated, response and resolution times, satisfaction, SLA breaches and reopens."
+  grain: [report_date, channel, priority]
+dt_churn_risk:
+  purpose: "Customers grouped by churn risk segment and the recommended next action: how many, their scores, and how many can be acted on."
+  grain: [risk_segment, next_best_action, model_version, score_date]
+dt_customer_lifetime_value:
+  purpose: "One row per customer: lifetime value, order history, recency, frequency and monetary scores, RFM segment and churn risk."
+  grain: [customer_key]
+  columns:
+    churn_risk_status: "'Active' when the last order was 30 days ago or less, 'Lapsing' when it was 90 days ago or less, otherwise 'Churned'."
+dt_loyalty_summary:
+  purpose: "Loyalty programme activity by programme, tier and month: points earned and redeemed, qualifying spend, and active members."
+  grain: [program_name, program_type, membership_tier, year, month_number]
+dt_member_engagement:
+  purpose: "Daily engagement of each loyalty membership: points earned and redeemed, spend, tier changes, and the member's order activity."
+  grain: [activity_date, membership_key]
+dt_membership_activity_daily:
+  purpose: "Loyalty activity each day by activity type and promotion: points, qualifying spend, value and tier changes."
+  grain: [date_key, activity_type, activity_subtype, promotion_key]
+dt_membership_status_snapshot:
+  purpose: "Loyalty memberships by programme, tier, status and the day they last changed: member counts, points balances and lifetime value."
+  grain: [program_name, membership_tier, membership_status, snapshot_date]
+vw_membership_engagement_scorecard:
+  purpose: "Monthly engagement scorecard over dt_member_engagement: points, spend, redemptions and the redemption rate by programme, tier and status."
+  grain: [month_start_date, program_name, membership_tier, membership_status, is_paid_membership]
+vw_stg_loyalty_activity:
+  purpose: "Staging view that hands loyalty activity to the customer marketing report with the columns it needs. Not for direct reporting."
+  grain_text: "One row per loyalty activity event."
+vw_stg_membership_status:
+  purpose: "Staging view that hands current membership status to the customer marketing report. Not for direct reporting."
+  grain_text: "One row per membership."
+dt_email_flow_performance:
+  purpose: "Performance of each automated email flow over its life: campaigns, sends, opens, clicks, conversions and revenue, with the rates."
+  grain: [flow_key]
+dt_email_list_health:
+  purpose: "Current health of each email list over the last 30 days: subscribers, growth, unsubscribes, bounces and complaints, and a health rating."
+  grain: [list_key]
+  columns:
+    list_health_rating: "Rating of the list: 'poor' when unsubscribes, bounces and spam complaints over the last 30 days together exceed 5% of current subscribers, 'fair' when they exceed 2%, otherwise 'good'. A list with no subscribers rates 'good'."
+vw_email_programme_summary:
+  purpose: "Overall email programme totals by source system and campaign type, with each type's share of sends and revenue."
+  grain: [source_system, campaign_type]
+dt_build_health_monthly:
+  purpose: "Monthly build health by repository: builds run, builds failed and tests failed."
+  grain: [month_start_date, repo_name]
+dt_dora_metrics_weekly:
+  purpose: "The four DORA delivery measures by week and team, for watching delivery more closely than the monthly report."
+  grain: [week_start, team_name, source_system]
+dt_service_incidents_monthly:
+  purpose: "Incidents by service and severity each month: how many, how many are still open, average minutes to resolve, and how many met their target."
+  grain: [month_start_date, service_name, severity]
+dt_sprint_velocity:
+  purpose: "Delivery by sprint: committed against completed story points, bugs raised and resolved, and cycle times."
+  grain: [sprint_id, source_system, team_name]
+vw_engineering_team_scorecard:
+  purpose: "Overall scorecard of each engineering team: pull requests, deployments, change failure rate, open bugs, incidents and time to restore."
+  grain: [team_name, source_system]
+dt_ap_aging_summary:
+  purpose: "Unpaid supplier bills by vendor and payment status, aged into 30-day bands, for managing what is owed."
+  grain: [vendor_key, payment_status]
+dt_ap_ar_aging:
+  purpose: "Payables and receivables balances taken from the ledger, aged into 30-day bands, at each reporting date."
+  grain: [report_date, category]
+dt_ap_payments_monthly:
+  purpose: "Supplier payments by legal entity and month: bills raised, payments made, days to pay, the share paid on time or early, and discounts taken or missed."
+  grain: [legal_entity_key, month_start_date]
+dt_ar_aging_summary:
+  purpose: "Unpaid customer invoices by customer and payment status, aged into 30-day bands, for chasing what is owed."
+  grain: [customer_key, payment_status]
+dt_ar_collections_monthly:
+  purpose: "Customer collections by legal entity and month: invoiced against collected, applied and unapplied cash, discounts, write-offs, and days to pay."
+  grain: [legal_entity_key, month_start_date]
+dt_balance_sheet_monthly:
+  purpose: "Balance sheet by legal entity, period and account grouping: opening balance, movement and closing balance in the entity's own currency and in the reporting currency."
+  grain: [legal_entity_key, fiscal_year, fiscal_period, financial_statement_section, account_type, account_sub_type, group_account_number]
+dt_bank_reconciliation_monthly:
+  purpose: "Bank statement lines by account and month: lines, lines not yet matched to the ledger, money in and out, and the net amount still unmatched."
+  grain: [month_start_date, bank_account_id]
+dt_cash_flow_monthly:
+  purpose: "Cash flow by legal entity, month and cash flow category: inflows, outflows and the net."
+  grain: [legal_entity_key, month_start_date, cash_flow_category]
+dt_debt_repayments_monthly:
+  purpose: "Loan repayments by month and currency: principal repaid, interest paid, and the balance still outstanding."
+  grain: [month_start_date, currency_code]
+dt_finance_pnl_monthly:
+  purpose: "Profit and loss movements by month, account type and account category, taken from the ledger."
+  grain: [year, month_number, account_type, account_category]
+dt_fixed_asset_rollforward:
+  purpose: "Fixed asset roll-forward by legal entity, depreciation book, period, asset class and currency: cost, depreciation, impairment, revaluation, disposals and net book value."
+  grain: [legal_entity_key, depreciation_book, fiscal_year, fiscal_period, asset_class, currency_code]
+dt_gl_budget_variance_monthly:
+  purpose: "Actual against budget and forecast by legal entity, period, cost centre and ledger account, with the variance."
+  grain: [legal_entity_key, fiscal_year, fiscal_period, cost_center_key, gl_account_key]
+  columns:
+    has_budget: "True when the ledger holds a Budget figure for the row. Without one the row shows actuals only."
+dt_gl_trial_balance:
+  purpose: "Trial balance by ledger account: total debits, total credits and the net balance."
+  grain: [gl_account_key]
+dt_intercompany_monthly:
+  purpose: "Intercompany amounts by month, legal entity and currency, and the amount not yet eliminated on consolidation."
+  grain: [month_start_date, legal_entity_name, currency_code]
+dt_intercompany_reconciliation:
+  purpose: "Intercompany balances of each pair of legal entities by period, converted to the reporting currency, with the difference between the two sides."
+  grain: [legal_entity_id, partner_legal_entity_id, fiscal_year, fiscal_period]
+  columns:
+    is_matched: "True when both entities report a closing balance and the two balances, converted to the reporting currency, cancel out to within 1."
+    is_missing_on_partner: "True when the partner entity has no closing balance for the period."
+dt_journal_entry_testing:
+  purpose: "Journal entries with the flags auditors test for: unbalanced, self-approved, unapproved, manual, weekend and late postings."
+  grain: [journal_entry_id]
+dt_lease_commitments_monthly:
+  purpose: "Lease commitments by month and currency: payments, interest, depreciation and the liability balance."
+  grain: [month_start_date, currency_code]
+dt_period_close_status:
+  purpose: "Close status of each accounting period: dates, status, days to close and whether it closed late, and the journals posted in and after the close."
+  grain: [accounting_period_key]
+  columns:
+    is_closed_late: "True when the period was closed more than 5 days after it ended."
+dt_revenue_recognition_monthly:
+  purpose: "Revenue recognition by month, legal entity and currency: the amount scheduled, the amount recognised and the amount deferred."
+  grain: [month_start_date, legal_entity_name, currency_code]
+dt_tax_return_summary:
+  purpose: "Tax by return period, legal entity, jurisdiction and currency: output tax, input tax and the tax owed."
+  grain: [return_period, legal_entity_name, jurisdiction, currency_code]
+dt_working_capital_monthly:
+  purpose: "Working capital by legal entity and period: receivables, payables, inventory and cash, with days sales outstanding, days payable outstanding and net working capital."
+  grain: [legal_entity_key, fiscal_year, fiscal_period]
+snap_forecast:
+  purpose: "Each forecast as it was made, kept so that it can be scored once the month has happened. The history cannot be rebuilt from the sources, so this table is never fully refreshed."
+  grain: [forecast_snapshot_key]
+  calculations:
+    forecast_snapshot_key: "Surrogate key (hash) of forecast_date, forecast_kind, legal_entity_key, cost_center_key, gl_account_key, currency_code and target_month"
+vw_cash_forecast:
+  purpose: "Expected cash receipts and payments by week for each legal entity, built from open customer invoices and supplier bills."
+  grain: [legal_entity_key, currency_code, as_of_date, bucket_number]
+  columns:
+    bucket_type: "'overdue' for items due before the as-of date, 'week' for items due in one of the 13 forecast weeks, and 'later or no due date' for items due after the thirteenth week or with no due date."
+vw_finance_forecast_accuracy:
+  purpose: "How accurate the finance forecast is: bias and weighted absolute percentage error (WAPE) by forecast window and legal entity."
+  grain: [window_code, legal_entity_key, as_of_date]
+vw_finance_forecast_period:
+  purpose: "Actual, budget and forecast by legal entity, cost centre, ledger account and period, with the outturn for each period. The other finance forecast reports are built on it."
+  grain: [legal_entity_key, cost_center_key, gl_account_key, fiscal_year, fiscal_period, as_of_date]
+  columns:
+    outturn_amount: "The best estimate of the whole period: the actual once the period has ended; otherwise the loaded forecast when there is one; otherwise 0 for an adjustment period; otherwise the run rate (the average actual per period)."
+    outturn_basis: "Where the outturn amount comes from: 'actual' for a period that has ended, 'loaded forecast' when a forecast was loaded, otherwise 'run rate'."
+vw_finance_outturn:
+  purpose: "Full-year outturn by legal entity, cost centre and ledger account: actual to date plus forecast for the rest of the year, against budget."
+  grain: [legal_entity_key, cost_center_key, gl_account_key, fiscal_year, as_of_date]
+vw_forecast_period:
+  purpose: "The calendar the forecast reports use: the weeks and months counted forward from the as-of date, each marked as actual or forecast."
+  grain: [series_code, period_number, as_of_date]
+  columns:
+    period_status: "'actual' when the period ended before the as-of date, 'forecast' when it starts on or after it, and 'part actual' when the as-of date falls inside it."
+vw_forecast_snapshot_accuracy:
+  purpose: "Saved forecasts scored against what happened, by kind of forecast and how many months ahead they were made. Only months that have ended are scored, so it is empty until the first saved forecast month has passed."
+  grain: [forecast_kind, currency_code, months_ahead]
+vw_forecast_window:
+  purpose: "The forecast windows (such as the year to date and the rest of the year) with their dates and the number of actual and forecast days in each."
+  grain: [window_code, as_of_date]
+  columns:
+    fiscal_year: "The fiscal year the window belongs to, named after the calendar year it ends in. It follows the configured first month of the fiscal year."
+  calculations:
+    fiscal_year: "YEAR(first day of the fiscal year + 11 months)"
+vw_revenue_forecast:
+  purpose: "Forecast recurring revenue and sales pipeline by month and currency: contracted recurring revenue, open and weighted pipeline, and pipeline already past its close date."
+  grain: [month_start, currency_code]
+dt_location_performance:
+  purpose: "Location targets by location, month and target type, with the thresholds and the earliest and latest target dates."
+  grain: [location_key, year, month_number, target_type, target_subtype, target_currency_code]
+dt_store_performance_weekly:
+  purpose: "Weekly sales of each store: revenue, transactions, units sold, revenue per square foot and average transaction value."
+  grain: [report_week, location_name]
+dim_campaign__marketing:
+  purpose: "The campaign dimension as the marketing reports see it: one row per campaign with its type, budget, targets and tracking codes."
+  grain: [campaign_key]
+dt_campaign_engagement_daily:
+  purpose: "Daily engagement of each campaign: messages sent, delivered, opened, clicked and converted, cost, and the rates."
+  grain: [date_key, campaign_key]
+dt_channel_spend_revenue:
+  purpose: "Marketing by day, channel and programme: messages, opens, clicks, conversions, spend, attributed value, touchpoints and order revenue."
+  grain: [date_key, channel_name, campaign_program]
+dt_customer_marketing_360:
+  purpose: "One row per customer with profile, consent, value, order history and campaign engagement, for targeting and segmentation."
+  grain: [customer_key]
+dt_event_attendance:
+  purpose: "Event registrations and attendance by month, event and format."
+  grain: [month_start_date, event_name, event_format]
+dt_organic_performance_monthly:
+  purpose: "Unpaid social and search performance by month, channel type and platform: impressions, clicks and engagements."
+  grain: [month_start_date, organic_channel_type, platform]
+dt_promotion_performance:
+  purpose: "Promotion performance by day, promotion, location and sales channel: orders, units, sales, discounts and margin."
+  grain: [date_key, promotion_key, location_key, order_channel]
+vw_attribution_by_month:
+  purpose: "Orders and revenue by month and currency, split into revenue attributed to a campaign and revenue that is not, set against advertising spend."
+  grain: [month_start, currency_code]
+vw_customer_marketing_mart:
+  purpose: "The customer marketing report prepared as a mart: profile, consent, and order and campaign history."
+  grain: [customer_key]
+  columns:
+    campaign_engagement_tier: "'Highly Engaged' when the campaign open rate is 50% or more, 'Engaged' when it is 20% or more, otherwise 'Low Engagement'."
+    recency_bucket: "Days since the last order: 'Active' up to 30, 'Warm' up to 90, 'Cooling' up to 180, otherwise 'Dormant'. A customer who has never ordered is 'Dormant'."
+vw_order_attribution:
+  purpose: "Each order with the campaign it is attributed to (the last click inside the attribution window), how the click was linked to the customer, and the first click."
+  grain: [order_id]
+  columns:
+    attribution_status: "'campaign_click' when the order has a last campaign click inside the attribution window; 'no_known_customer' when the order cannot be tied to a unified customer; otherwise 'no_click_in_window'."
+vw_session_customer:
+  purpose: "Web sessions linked to the customer who made them, and how the link was made. Used by the attribution reports."
+  grain: [session_id]
+  columns:
+    link_method: "How the web session was tied to a customer: 'signed_in' when the session itself carries the customer; 'same_browser_with_consent' when the session has consent, its browser has only ever signed in as one customer and the device is not shared; otherwise 'not_linked'."
+vw_stg_customer_campaigns:
+  purpose: "Staging view of campaign events by customer, for the customer marketing report. Not for direct reporting."
+  grain_text: "One row per customer, campaign and event time."
+vw_stg_customer_interactions:
+  purpose: "Staging view of customer interactions with their channel, for the customer marketing report. Not for direct reporting."
+  grain_text: "One row per customer interaction."
+vw_stg_customer_membership:
+  purpose: "Staging view that joins each customer's membership with its loyalty activity, for the customer marketing report. Not for direct reporting."
+  grain_text: "One row per customer membership and activity day."
+vw_stg_customer_orders:
+  purpose: "Staging view of customer order lines with their promotion, for the customer marketing report. Not for direct reporting."
+  grain_text: "One row per order line."
+dt_alert_summary:
+  purpose: "Pipeline alerts by day, type, severity, status and owning team: how many were raised, resolved and left open, how many were critical, and how many pipelines they touched."
+  grain: [alert_date, alert_type, severity, status, owner_team]
+dt_pipeline_health:
+  purpose: "Pipeline runs by day, pipeline and trigger: runs, successes, failures, success rate, run time and rows processed."
+  grain: [run_date, pipeline_name, trigger_type]
+vw_normalization_view_sql:
+  purpose: "The SQL that builds each normalisation view, with its target and source tables. Used by the platform to create the views, not for business reporting."
+  grain: [model_name]
+  columns:
+    view_sql: "The CREATE OR REPLACE VIEW statement for the model: it selects the configured columns from the source, applies the source filter, and keeps the first row of each partition in the configured order."
+vw_reporting_health:
+  purpose: "Use of the reports themselves by day, report, user role and business unit: runs, failures, success rate, duration and rows returned."
+  grain: [execution_date, report_name, report_type, user_role, business_unit_id]
+dt_daily_location_sales:
+  purpose: "Daily sales by location, order channel and product category: orders, units, gross sales, discounts, tax, cost of goods, gross profit and returns."
+  grain: [date_key, location_key, order_channel, category_level_1]
+dt_fulfillment_performance:
+  purpose: "Order fulfilment by week, status and carrier: orders, average hours to fulfil, the share fulfilled within 24 hours, and cancellations."
+  grain: [report_week, fulfillment_status, carrier]
+vw_daypart_scorecard:
+  purpose: "Sales by time of day (daypart), location and product category: units, sales, discounts, cost, profit and margin, loyalty points and returns."
+  grain: [order_date, region, market, location_name, daypart, category_level_1, category_level_2]
+vw_stg_orders:
+  purpose: "Staging view of order lines with their promotions, used by the customer marketing reports. Not for direct reporting."
+  grain_text: "One row per order line and promotion."
+dt_campaign_performance:
+  purpose: "Daily paid media performance of each campaign, with its budget, bid strategy and ad account: delivery, spend, conversions, revenue and video views."
+  grain: [date_key, platform_key, campaign_key, account_key]
+dt_creative_performance:
+  purpose: "Daily paid media performance of each advert and its creative: headline, call to action, delivery, spend, conversions and revenue."
+  grain: [date_key, platform, ad_key]
+  columns:
+    rolling_7d_impressions: "Impressions over the day and the 6 days before it, for the same campaign, platform, creative type and currency."
+    rolling_7d_spend: "Spend over the day and the 6 days before it, for the same campaign, platform, creative type and currency."
+vw_paid_media_platform_summary:
+  purpose: "Paid media by platform, currency and month: delivery, spend, conversions and revenue, with each platform's share of spend and revenue."
+  grain: [report_month, platform, currency]
+dt_chargeback_summary:
+  purpose: "Card disputes (chargebacks) by the day opened, reason, status and currency: how many, their value, how many were won and how long they took."
+  grain: [open_date_key, dispute_reason_code, dispute_status, currency_code]
+dt_payment_gateway_daily:
+  purpose: "Payment transactions by day, gateway, type, status and currency: count, value and processing fees."
+  grain: [date_key, payment_gateway, transaction_type, status, currency_code]
+dt_payment_gateway_metrics:
+  purpose: "Payment gateway health by day and currency: attempts, successes, volume, refunds, authorisation rate, fees and disputes."
+  grain: [report_date, payment_gateway, currency_code]
+dt_payout_reconciliation:
+  purpose: "Each gateway payout checked against the transactions inside it and against the bank, with the differences."
+  grain: [payout_id]
+dt_revenue_daily:
+  purpose: "Payments by day, status, method and currency: how many, total revenue and average value, with refunds kept separate."
+  grain: [date_key, payment_status, payment_method_code, currency_code, is_refund]
+dt_feature_adoption:
+  purpose: "Daily use of each product feature: events, unique users, and the share of active users who used it."
+  grain: [usage_date, feature_key, event_name, plan_tier, source_system]
+dt_user_activity_daily:
+  purpose: "Daily product activity by platform: active users, events, identified and anonymous activity, sessions and session length."
+  grain: [activity_date, platform, source_system]
+vw_user_retention_cohort:
+  purpose: "Weekly retention of user cohorts by plan tier: how many users of each sign-up week are still active after each number of weeks."
+  grain: [cohort_week, source_system, plan_tier, weeks_since_acquisition]
+dt_budget_vs_actual:
+  purpose: "Budgeted revenue, cost and margin by month, location and category, for comparing with actual results."
+  grain: [year, month_number, location_key, budget_category]
+dt_inventory_health:
+  purpose: "Stock movement by day, location and product: opening, received, transferred, sold, wasted and closing quantities and values, against the reorder point."
+  grain: [snapshot_date, location_key, product_key]
+dt_inventory_status:
+  purpose: "Current stock position of each product at each location, with a stock status and whether it is below its reorder point or out of stock."
+  grain: [product_key, location_key, snapshot_date]
+dt_price_list_current:
+  purpose: "The prices currently in force on each price list, by product, minimum quantity and currency."
+  grain: [price_list_id, product_name, minimum_quantity, currency_code]
+dt_product_daypart_performance:
+  purpose: "Sales of each product by time of day (daypart), location and day: units, sales, discounts, cost, profit and loyalty points."
+  grain: [date_key, location_key, product_key, daypart]
+dt_product_performance_daily:
+  purpose: "Daily sales and returns of each product: units, revenue, returns and estimated gross profit and margin."
+  grain: [report_date, product_sku]
+vw_stg_inventory:
+  purpose: "Staging view of closing stock, sales and waste by product, location and day, used by the supply chain reports. Not for direct reporting."
+  grain_text: "One row per product, location and day."
+dt_pipeline_health_daily:
+  purpose: "Daily recruiting pipeline by department and seniority: applications in each stage, those reaching each stage, and the outcomes."
+  grain: [pipeline_date, department, seniority_level]
+dt_source_channel_monthly:
+  purpose: "Recruiting by source channel each month: applications, hires, rejections, withdrawals, hire rate and days to hire, with growth on the previous month."
+  grain: [month_start, source_channel]
+dt_time_to_hire_weekly:
+  purpose: "How long hiring takes each week by department, source channel and seniority: hires, and average and percentile days to hire."
+  grain: [week_start, department, source_channel, seniority_level]
+  columns:
+    p50_days_to_hire: "The median days to hire: half of the hires took this many days or fewer."
+    p75_days_to_hire: "Three quarters of the hires took this many days or fewer."
+    p90_days_to_hire: "Nine tenths of the hires took this many days or fewer."
+vw_recruiter_scorecard:
+  purpose: "Scorecard of each recruiter: applications managed, hires, rejections, active pipeline, days to hire, and interviews and scorecards submitted."
+  grain: [recruiter_id, source_system]
+dt_customer_value_segments:
+  purpose: "Each customer placed in value, recency and engagement bands, for segmentation."
+  grain: [customer_key]
+  columns:
+    value_bucket: "'High' for a lifetime value of 1,000 or more, 'Medium' for 250 or more, otherwise 'Low'. 'Unknown' when there is no lifetime value."
+    recency_bucket: "Days since the last order: 'Active (<=30d)', 'Warm (31-90d)', 'Cooling (91-180d)' or 'Dormant (>180d)'. 'Unknown' when the customer has never ordered."
+    engagement_class: "From the frequency and monetary scores: 'Champions' when both are 8 or more, 'Loyal' when both are 5 or more, 'At Risk' when both are 3 or less, otherwise 'Neutral'."
+dt_location_capacity_utilization:
+  purpose: "Daily trading at each location against its capacity and size: orders, units, sales, average ticket, orders per unit of capacity and revenue per square foot."
+  grain: [date_key, location_key]
+dt_targets_by_org_unit:
+  purpose: "Targets set for each part of the organisation by measure and period, with the unit and the direction in which the target is good."
+  grain: [measure_name, org_unit_name, period_type, period_start_date]
+vw_business_unit_hierarchy:
+  purpose: "The business unit tree: each unit with its segment, domain, region, owner and parent, its level and its path from the top."
+  grain: [business_unit_key]
+dt_data_request_monthly:
+  purpose: "Data subject requests by month and type: how many, how many were answered on time and how many are overdue."
+  grain: [month_start_date, request_type]
+dt_risk_register:
+  purpose: "The risk register: each risk with its category, likelihood, impact and residual score, status, review date and the result of its last control test."
+  grain: [risk_id]
+dt_activity_metrics:
+  purpose: "Sales activity by month, department and activity type: counts completed and overdue, calls connected, meeting and email measures."
+  grain: [year, month_number, department, activity_type, activity_category]
+dt_commission_monthly:
+  purpose: "Sales commission by month, status and currency: number of commissions, the base amount and the commission amount."
+  grain: [month_start_date, commission_status, currency_code]
+dt_forecast_accuracy:
+  purpose: "Sales forecast accuracy by month and forecast category: open pipeline, forecast, win probability and the revenue actually won, with the variance."
+  grain: [year, month_number, forecast_category]
+dt_forecast_submissions:
+  purpose: "Forecasts submitted by each territory by period, submission date and forecast category."
+  grain: [territory_name, currency_code, period_start_date, submitted_date, forecast_category]
+dt_lead_funnel_monthly:
+  purpose: "Lead funnel by month and lead source: leads, how many qualified and how many converted."
+  grain: [month_start_date, lead_source]
+dt_pipeline_by_territory:
+  purpose: "Open and won opportunities by territory, region and currency: count and value."
+  grain: [territory_name, region, currency_code]
+dt_pipeline_summary:
+  purpose: "The sales pipeline by stage: opportunities, total and probability-weighted value, and average deal size."
+  grain: [stage_key]
+dt_quote_conversion_monthly:
+  purpose: "Quotes by month, status and currency: how many were issued and their value, for seeing how many convert."
+  grain: [month_start_date, quote_status, currency_code]
+  columns:
+    quote_status: "The quote status in lower case."
+dt_sales_activity_metrics:
+  purpose: "Weekly activity of each sales rep: calls, emails and meetings, deals won and revenue, and activities per won deal."
+  grain: [report_week, rep_name, department]
+dt_sales_velocity:
+  purpose: "How opportunities move between stages each month: transitions and the average, shortest and longest time spent in the stage."
+  grain: [year, month_number, from_stage, to_stage]
+dt_food_safety_monthly:
+  purpose: "Food safety checks by month, location and type: how many were carried out and how many failed."
+  grain: [month_start_date, location_name, check_type]
+dt_reservations_monthly:
+  purpose: "Table reservations by month, location and booking channel: reservations, covers (party size) and no-shows."
+  grain: [month_start_date, location_name, booking_channel]
+dt_equipment_downtime_monthly:
+  purpose: "Maintenance jobs by month, equipment, currency and job type: number of jobs, downtime hours and parts cost."
+  grain: [month_start_date, equipment_name, currency_code, job_type]
+dt_mrr_movement_daily:
+  purpose: "Daily movement in monthly recurring revenue (MRR) by movement type, plan, billing interval and currency, with a running total."
+  grain: [movement_date, movement_type, plan_name, billing_interval, currency]
+  columns:
+    cumulative_mrr_change: "Running total of the net monthly recurring revenue change for the same currency and movement type, in date order."
+    cumulative_net_mrr_usd: "Running total of the net monthly recurring revenue change in US dollars across every movement up to and including this date."
+dt_subscription_health:
+  purpose: "One row per subscription with its plan, status, recurring revenue, billing period, trial and cancellation dates."
+  grain: [subscription_key]
+  columns:
+    churn_risk: "'high' when the subscription is past due by more than 7 days after its period end; 'medium' when it is past due, set to cancel at the end of the period, or its trial has ended; otherwise 'low'."
+dt_usage_monthly:
+  purpose: "Metered usage by month, metric and currency: subscriptions using it, quantity and amount."
+  grain: [month_start_date, metric_name, currency_code]
+vw_subscription_cohort_retention:
+  purpose: "Retention of subscription cohorts by start month: subscriptions and recurring revenue still active after each number of months."
+  grain: [cohort_month, currency, period_number]
+dt_demand_forecast_monthly:
+  purpose: "Forecast demand by month, product and forecast version."
+  grain: [month_start_date, product_name, forecast_version]
+dt_inventory_turnover_weekly:
+  purpose: "Stock turnover by week, product and location: average stock, units sold, turnover rate, days of stock held and stock-out rate."
+  grain: [report_week, product_id, location_name]
+dt_inventory_vs_orders:
+  purpose: "Stock on hand, allocated and available against what is on order, by product and location, to show whether inbound orders cover demand."
+  grain: [product_key, location_key]
+dt_po_tracking:
+  purpose: "Purchase orders by month, vendor and status: quantity ordered, received and rejected, spend, on-time delivery and overdue open orders."
+  grain: [year, month_number, vendor_key, status]
+dt_purchase_order_summary:
+  purpose: "Purchase orders by day, vendor and location: orders, lines, quantity, cost, completed and cancelled lines, and lead times."
+  grain: [order_date_key, vendor_key, location_key]
+dt_receiving_quality_summary:
+  purpose: "Goods received by day, vendor, location and product: quantity and cost received, quantity and cost rejected, and receipt temperature."
+  grain: [receiving_date_key, vendor_key, location_key, product_key]
+dt_vendor_performance:
+  purpose: "Daily vendor performance by location: purchase order cost and lines, on-time delivery, lead times, and received and rejected quantity."
+  grain: [metric_date, vendor_key, location_key]
+dt_vendor_scorecard:
+  purpose: "Overall scorecard of each vendor: average on-time delivery and quality, orders, and the number of months reported."
+  grain: [vendor_key]
+view_supply_chain_risk:
+  purpose: "Supply risk by product and location: days of stock left, the vendor's risk level and on-time record, and an overall risk rating."
+  grain: [product_key, location_key, snapshot_date]
+  columns:
+    overall_risk_rating: "'HIGH' when the item is out of stock or has under 5 days of supply, 'MEDIUM' when it has under 10 days, otherwise 'LOW'."
+vw_stg_purchase_orders:
+  purpose: "Staging view of purchase order lines, used by the supply chain reports. Not for direct reporting."
+  grain_text: "One row per purchase order line."
+vw_vendor_scorecard:
+  purpose: "Monthly vendor scorecard by vendor, type and market: cost, quantities, on-time rate and rejection rate."
+  grain: [month_start_date, vendor_name, vendor_type, market]
+dt_emissions_monthly:
+  purpose: "Emissions by month, location and scope: energy used, emissions (tonnes of carbon dioxide equivalent) and the part estimated."
+  grain: [month_start_date, location_name, emission_scope]
+dt_resource_bookings_monthly:
+  purpose: "Hours booked by month, project and booking status."
+  grain: [month_start_date, project_name, booking_status]
+dt_absence_monthly:
+  purpose: "Leave by month, department and category: requests, people and days away."
+  grain: [month_start_date, department, leave_category]
+  columns:
+    leave_category: "The leave category in lower case."
+dt_benefit_cost:
+  purpose: "Benefits by currency and type: members, and the employee and employer contributions."
+  grain: [currency_code, benefit_type]
+dt_employee_engagement_quarterly:
+  purpose: "Employee survey results by quarter and survey: respondents, responses, average sentiment and average response value."
+  grain: [report_quarter, survey_name]
+dt_employee_movement_monthly:
+  purpose: "Joiners, leavers (and voluntary leavers), promotions and transfers by month and department."
+  grain: [month_start_date, department]
+dt_employee_performance:
+  purpose: "Performance reviews of each employee, with the previous rating, the change in rating and whether it is the latest review."
+  grain: [employee_key, review_date]
+  columns:
+    previous_overall_rating: "The employee's overall rating at the review before this one. Empty for the first review."
+    is_latest_review: "True for the employee's most recent review."
+dt_headcount_plan_monthly:
+  purpose: "Planned headcount and salary cost by month, organisation unit, currency and plan version."
+  grain: [month_start_date, org_unit_name, currency_code, plan_version]
+dt_labor_cost_daily:
+  purpose: "Daily labour by location: shifts, hours scheduled, worked and overtime, labour cost and cost per hour worked."
+  grain: [date_key, location_key]
+dt_payroll_summary_monthly:
+  purpose: "Payroll by month and department: employees, payslips, gross and net pay, deductions, taxes, regular and overtime pay."
+  grain: [year, month_number, department]
+dt_safety_incidents_monthly:
+  purpose: "Safety incidents by month, location and severity: how many, how many are reportable, and the days lost."
+  grain: [month_start_date, location_name, severity]
+dt_training_completion:
+  purpose: "Training by month enrolled, course and department: enrolments, completions, passes, average score and time spent."
+  grain: [enrolment_month, course_key, department]
+vw_marketing_channel_scorecard:
+  purpose: "Weekly marketing scorecard by channel and programme: messages, clicks, conversions, spend and attributed value, with click-through, conversion and return rates, and the unique customers reached in the week."
+  grain: [week_start_date, channel_name, campaign_program]

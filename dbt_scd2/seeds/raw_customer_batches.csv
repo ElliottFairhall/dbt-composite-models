@@ -1,0 +1,16 @@
+customer_id,name,email,tier,loaded_at,batch
+C1,"Alice ",alice@x.com,gold,2026-01-01 09:00:00,1
+C2,Bob,bob@x.com,silver,2026-01-01 09:00:00,1
+C2,Bob,bob@x.com,silver,2026-01-01 09:00:00,1
+C3,"<TAB> Carol",,bronze,2026-01-01 09:00:00,1
+C4,Dan,dan@x.com,silver,2026-01-01 09:00:00,1
+C4,Dan,dan@x.com,gold,2026-01-02 09:00:00,1
+C1,Alice,alice@x.com,gold,2026-02-01 09:00:00,2
+C2,Bob,bob@x.com,gold,2026-02-01 09:00:00,2
+"C3 ","<NBSP>Carol<TAB>","   ",bronze,2026-02-01 09:00:00,2
+C5,"<NBSP><NBSP>Eve<TAB>","eve@x.com ",silver,2026-02-01 09:00:00,2
+C2,Bob,bob@x.com,platinum,2026-03-01 09:00:00,3
+C1,Alicia,alice@x.com,gold,2026-01-15 09:00:00,3
+C6,Frank,frank@x.com,bronze,2026-03-01 09:00:00,3
+C7,Gina,gina@x.com,silver,2026-03-01 09:00:00,3
+C7,Gina,gina@x.com,gold,2026-03-01 09:00:00,3

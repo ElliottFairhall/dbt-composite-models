@@ -1,0 +1,13 @@
+models:
+- fact_ad_performance_daily__marketing
+- fact_attribution_touchpoint
+- fact_campaign_performance
+- fact_customer_feedback
+- fact_customer_touchpoint
+- fact_digital_interaction
+- fact_email_send
+- fact_event_registration
+- fact_marketing_spend_daily
+- fact_organic_performance
+- fact_web_event
+- fact_web_session

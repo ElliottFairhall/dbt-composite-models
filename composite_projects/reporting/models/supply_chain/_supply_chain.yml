@@ -1,0 +1,368 @@
+version: 2
+
+models:
+
+  - name: dt_inventory_turnover_weekly
+    description: "Stock turnover by week, product and location: average stock, units sold, turnover rate, days of stock held and stock-out rate. Grain: one row per report_week, product_id, location_name. Dynamic table in the reporting project; reads dim_product, fact_inventory, dim_location."
+    columns:
+      - name: report_week
+        description: "Report week."
+      - name: product_name
+        description: "Product name, or 'Unknown product' when empty."
+      - name: product_id
+        description: "SKU/Product business identifier"
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: avg_inventory_qty
+        description: "Average inventory quantity."
+      - name: total_sold_qty
+        description: "Total sold quantity."
+      - name: turnover_rate
+        description: "Total sold quantity divided by average inventory quantity (empty when that is zero)."
+      - name: dsi
+        description: "Average inventory quantity divided by total sold quantity divided by snapshot days (empty when that is zero)."
+      - name: snapshot_days
+        description: "Snapshot days."
+      - name: days_out_of_stock
+        description: "Days out of stock."
+      - name: stockout_rate
+        description: "Days out of stock divided by snapshot days."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_inventory_vs_orders
+    description: "Stock on hand, allocated and available against what is on order, by product and location, to show whether inbound orders cover demand. Grain: one row per product_key, location_key. Dynamic table in the reporting project; reads dim_product, fact_inventory, fact_receiving, fact_purchase_order, dim_location."
+    columns:
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product name, or 'Unknown product' when empty."
+      - name: category
+        description: "Category level 1."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: location_type
+        description: "Type (Restaurant, Cafe, Bar, Food Truck, Ghost Kitchen, Quick Service)"
+      - name: quantity_on_hand
+        description: "Quantity on hand."
+      - name: quantity_allocated
+        description: "Quantity allocated."
+      - name: quantity_available
+        description: "Quantity available."
+      - name: reorder_level
+        description: "Reorder level."
+      - name: days_supply
+        description: "Days supply."
+      - name: inbound_quantity
+        description: "Inbound quantity, or 0 when empty."
+      - name: total_available
+        description: "Quantity available plus inbound quantity, or 0 when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_po_tracking
+    description: "Purchase orders by month, vendor and status: quantity ordered, received and rejected, spend, on-time delivery and overdue open orders. Grain: one row per year, month_number, vendor_key, status. Dynamic table in the reporting project; reads dim_date, fact_receiving, fact_purchase_order, dim_vendor."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: vendor_key
+        description: "Vendor key, or vendor key when empty."
+      - name: vendor_name
+        description: "Vendor name, or 'Unknown vendor' when empty."
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: status
+        description: "Status (Open, Partially Received, Closed, Cancelled)"
+      - name: order_count
+        description: "Number of distinct purchase order ID."
+      - name: total_quantity_ordered
+        description: "Total 0 when status is 'Cancelled', otherwise order quantity."
+      - name: total_quantity_received
+        description: "Total received quantity."
+      - name: quantity_rejected
+        description: "Total rejected quantity."
+      - name: total_spend
+        description: "Total 0 when status is 'Cancelled', otherwise total cost usd."
+      - name: delivered_count
+        description: "Total 1 when not (actual delivery date is empty), otherwise 0."
+      - name: on_time_count
+        description: "Total 1 when actual delivery date is expected delivery date or below, otherwise 0."
+      - name: on_time_delivery_rate
+        description: "Total 1 when actual delivery date is expected delivery date or below, otherwise 0 divided by total 1 when not (actual delivery date is empty), otherwise 0 (empty when that is zero)."
+      - name: overdue_open_count
+        description: "Total 1 when actual delivery date is empty and not (status is one of 'Cancelled', 'Closed') and expected delivery date is below today's date, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_purchase_order_summary
+    description: "Purchase orders by day, vendor and location: orders, lines, quantity, cost, completed and cancelled lines, and lead times. Grain: one row per order_date_key, vendor_key, location_key. Dynamic table in the reporting project; reads dim_date, dim_vendor, fact_purchase_order, dim_location."
+    columns:
+      - name: order_date_key
+        description: "Order date surrogate key"
+      - name: order_date
+        description: "Full date."
+      - name: vendor_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: vendor_name
+        description: "Vendor name, or 'Unknown vendor' when empty."
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: purchase_order_count
+        description: "Number of distinct purchase order ID."
+      - name: po_line_count
+        description: "Number of rows."
+      - name: ordered_quantity
+        description: "Total 0 when status is 'Cancelled', otherwise order quantity."
+      - name: total_cost
+        description: "Total 0 when status is 'Cancelled', otherwise total cost usd."
+      - name: avg_unit_cost
+        description: "Total None when status is 'Cancelled', otherwise total cost usd divided by total None when status is 'Cancelled', otherwise order quantity (empty when that is zero)."
+      - name: completed_line_count
+        description: "Total 1 when status is one of 'Closed', 'Partially Received', otherwise 0."
+      - name: cancelled_line_count
+        description: "Total 1 when status is 'Cancelled', otherwise 0."
+      - name: on_time_line_count
+        description: "Total 1 when not (actual delivery date is empty) and actual delivery date is expected delivery date or below, otherwise 0."
+      - name: avg_planned_lead_days
+        description: "Average number of days from order date to expected delivery date when status is not 'Cancelled', otherwise empty."
+      - name: avg_actual_lead_days
+        description: "Average number of days from order date to actual delivery date when status is not 'Cancelled', otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_receiving_quality_summary
+    description: "Goods received by day, vendor, location and product: quantity and cost received, quantity and cost rejected, and receipt temperature. Grain: one row per receiving_date_key, vendor_key, location_key, product_key. Dynamic table in the reporting project; reads dim_date, dim_product, dim_vendor, fact_purchase_order, fact_receiving, dim_location."
+    columns:
+      - name: receiving_date_key
+        description: "Date surrogate key from DIM_DATE"
+      - name: receipt_date
+        description: "Full date."
+      - name: vendor_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: vendor_name
+        description: "Vendor name, or 'Unknown vendor' when empty."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product name, or 'Unknown product' when empty."
+      - name: purchase_order_count
+        description: "Number of distinct purchase order ID."
+      - name: receipt_count
+        description: "Number of distinct receipt number."
+      - name: received_quantity
+        description: "Total received quantity."
+      - name: received_cost
+        description: "Total unit cost usd multiplied by received quantity."
+      - name: quantity_rejected
+        description: "Total quantity rejected."
+      - name: rejected_cost
+        description: "Total quantity rejected multiplied by unit cost usd."
+      - name: avg_receipt_temperature_f
+        description: "Average temperature on receipt f."
+      - name: rejection_event_count
+        description: "Total 1 when not (rejection reason is empty), otherwise 0."
+      - name: rejection_rate
+        description: "Total quantity rejected divided by total received quantity plus total quantity rejected (empty when that is zero) when (total received quantity plus total quantity rejected) is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_vendor_performance
+    description: "Daily vendor performance by location: purchase order cost and lines, on-time delivery, lead times, and received and rejected quantity. Grain: one row per metric_date, vendor_key, location_key. Dynamic table in the reporting project; reads dim_vendor, fact_purchase_order, dt_receiving_quality_summary, dim_location."
+    columns:
+      - name: metric_date
+        description: "Metric date."
+      - name: vendor_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: vendor_name
+        description: "Vendor name, or 'Unknown vendor' when empty."
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: market
+        description: "Market/DMA"
+      - name: po_cost
+        description: "0 when po cost is empty, otherwise po cost."
+      - name: ordered_quantity
+        description: "0 when po quantity is empty, otherwise po quantity."
+      - name: po_line_count
+        description: "0 when po line count is empty, otherwise po line count."
+      - name: on_time_line_count
+        description: "0 when on time line count is empty, otherwise on time line count."
+      - name: delivered_line_count
+        description: "0 when delivered line count is empty, otherwise delivered line count."
+      - name: planned_lead_days_total
+        description: "Planned lead days total."
+      - name: actual_lead_days_total
+        description: "Actual lead days total."
+      - name: avg_planned_lead_days
+        description: "Planned lead days total divided by po line count (empty when that is zero)."
+      - name: avg_actual_lead_days
+        description: "Actual lead days total divided by delivered line count (empty when that is zero)."
+      - name: received_quantity
+        description: "0 when received quantity is empty, otherwise received quantity."
+      - name: rejected_quantity
+        description: "0 when rejected quantity is empty, otherwise rejected quantity."
+      - name: received_cost
+        description: "0 when received cost is empty, otherwise received cost."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_vendor_scorecard
+    description: "Overall scorecard of each vendor: average on-time delivery and quality, orders, and the number of months reported. Grain: one row per vendor_key. Dynamic table in the reporting project; reads fact_vendor_performance_monthly, dim_vendor."
+    columns:
+      - name: vendor_key
+        description: "Vendor key, or vendor key when empty."
+      - name: vendor_name
+        description: "Vendor name, or 'Unknown vendor' when empty."
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: avg_on_time_delivery_rate
+        description: "Total on time orders divided by total total orders (empty when that is zero)."
+      - name: avg_quality_score
+        description: "Total quality score multiplied by total orders divided by total total orders (empty when that is zero)."
+      - name: total_orders
+        description: "Total total orders."
+      - name: latest_report_month_date_key
+        description: "Latest month start date."
+      - name: reporting_months
+        description: "Number of rows with performance key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: view_supply_chain_risk
+    description: "Supply risk by product and location: days of stock left, the vendor's risk level and on-time record, and an overall risk rating. Grain: one row per product_key, location_key, snapshot_date. View in the reporting project; reads dim_product, dim_vendor, fact_inventory, fact_purchase_order, dim_location."
+    columns:
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: product_name
+        description: "Product name, or 'Unknown product' when empty."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name, or 'Unknown location' when empty."
+      - name: snapshot_date
+        description: "Date key."
+      - name: ending_inventory_qty
+        description: "Quantity at end of day"
+      - name: days_of_supply
+        description: "Estimated days of supply"
+      - name: vendor_name
+        description: "Vendor or supplier name"
+      - name: vendor_risk_level
+        description: "Risk rating."
+      - name: vendor_on_time_pct
+        description: "On time percentage."
+      - name: overall_risk_rating
+        description: "'HIGH' when the item is out of stock or has under 5 days of supply, 'MEDIUM' when it has under 10 days, otherwise 'LOW'."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_purchase_orders
+    description: "Staging view of purchase order lines, used by the supply chain reports. Not for direct reporting. Grain: one row per purchase order line. View in the reporting project; reads fact_purchase_order."
+    columns:
+      - name: purchase_order_id
+        description: "Business purchase order identifier"
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: order_date_key
+        description: "Order date surrogate key"
+      - name: expected_delivery_date
+        description: "Expected delivery date"
+      - name: order_quantity
+        description: "Quantity ordered"
+      - name: unit_cost
+        description: "Unit cost in purchase currency"
+      - name: total_cost
+        description: "Extended line cost (quantity * unit cost)"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: status
+        description: "Status (Open, Partially Received, Closed, Cancelled)"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_vendor_scorecard
+    description: "Monthly vendor scorecard by vendor, type and market: cost, quantities, on-time rate and rejection rate. Grain: one row per month_start_date, vendor_name, vendor_type, market. View in the reporting project; reads dt_vendor_performance."
+    columns:
+      - name: vendor_name
+        description: "Vendor name."
+      - name: vendor_type
+        description: "Vendor type."
+      - name: market
+        description: "Market."
+      - name: month_start_date
+        description: "First day of the month of metric date."
+      - name: po_cost
+        description: "Total po cost."
+      - name: ordered_quantity
+        description: "Total ordered quantity."
+      - name: received_quantity
+        description: "Total received quantity."
+      - name: rejected_quantity
+        description: "Total rejected quantity."
+      - name: received_cost
+        description: "Total received cost."
+      - name: po_line_count
+        description: "Total po line count."
+      - name: on_time_line_count
+        description: "Total on time line count."
+      - name: delivered_line_count
+        description: "Total delivered line count."
+      - name: avg_planned_lead_days
+        description: "Total planned lead days total divided by total po line count (empty when that is zero)."
+      - name: avg_actual_lead_days
+        description: "Total actual lead days total divided by total delivered line count (empty when that is zero)."
+      - name: on_time_rate
+        description: "Total on time line count divided by total delivered line count (empty when that is zero)."
+      - name: rejection_rate
+        description: "Total rejected quantity divided by total received quantity plus total rejected quantity (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_demand_forecast_monthly
+    description: "Forecast demand by month, product and forecast version. Grain: one row per month_start_date, product_name, forecast_version. Dynamic table in the reporting project; reads fact_demand_forecast, dim_product."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period start date."
+      - name: product_name
+        description: "Product display name"
+      - name: forecast_version
+        description: "Forecast version."
+      - name: forecast_quantity
+        description: "Total forecast quantity."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

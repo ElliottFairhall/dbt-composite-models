@@ -1,0 +1,955 @@
+version: 2
+
+models:
+
+  - name: dt_ap_aging_summary
+    description: "Unpaid supplier bills by vendor and payment status, aged into 30-day bands, for managing what is owed. Grain: one row per vendor_key, payment_status. Dynamic table in the reporting project; reads fact_ap_bill, dim_vendor."
+    columns:
+      - name: vendor_key
+        description: "FK to REFERENCE_DATA.DIM_VENDOR Text hash in the composite models; -1 when unknown."
+      - name: vendor_name
+        description: "Vendor or supplier name"
+      - name: vendor_type
+        description: "Type (Food, Beverage, Packaging, Services)"
+      - name: country_code
+        description: "ISO 3166-1 alpha-3 country code"
+      - name: payment_status
+        description: "Status (Unpaid, Partially Paid, Paid, Overdue, Voided)"
+      - name: bill_count
+        description: "Number of rows with ap bill key."
+      - name: total_bill_amount
+        description: "Total bill total."
+      - name: total_outstanding
+        description: "Total amount due."
+      - name: aging_0_30
+        description: "Total amount due when days overdue is 30 or below, otherwise 0."
+      - name: aging_31_60
+        description: "Total amount due when days overdue is between 31 and 60, otherwise 0."
+      - name: aging_61_90
+        description: "Total amount due when days overdue is between 61 and 90, otherwise 0."
+      - name: aging_90_plus
+        description: "Total amount due when days overdue is above 90, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ap_ar_aging
+    description: "Payables and receivables balances taken from the ledger, aged into 30-day bands, at each reporting date. Grain: one row per report_date, category. Dynamic table in the reporting project; reads dim_date, fact_general_ledger, dim_gl_account."
+    columns:
+      - name: report_date
+        description: "Today's date."
+      - name: category
+        description: "Account sub type."
+      - name: 0_30_days
+        description: "Total net amount when days outstanding is 30 or below, otherwise 0."
+      - name: 31_60_days
+        description: "Total net amount when days outstanding is between 31 and 60, otherwise 0."
+      - name: 61_90_days
+        description: "Total net amount when days outstanding is between 61 and 90, otherwise 0."
+      - name: 90_plus_days
+        description: "Total net amount when days outstanding is above 90, otherwise 0."
+      - name: total_outstanding_balance
+        description: "Total net amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ar_aging_summary
+    description: "Unpaid customer invoices by customer and payment status, aged into 30-day bands, for chasing what is owed. Grain: one row per customer_key, payment_status. Dynamic table in the reporting project; reads fact_ar_invoice, dim_customer."
+    columns:
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: first_name
+        description: "Customer first name"
+      - name: last_name
+        description: "Customer last name"
+      - name: payment_status
+        description: "Status (Unpaid, Partially Paid, Paid, Overdue, Voided)"
+      - name: invoice_count
+        description: "Number of rows with ar invoice key."
+      - name: total_invoice_amount
+        description: "Total invoice total."
+      - name: total_outstanding
+        description: "Total amount due."
+      - name: aging_0_30
+        description: "Total amount due when days overdue is 30 or below, otherwise 0."
+      - name: aging_31_60
+        description: "Total amount due when days overdue is between 31 and 60, otherwise 0."
+      - name: aging_61_90
+        description: "Total amount due when days overdue is between 61 and 90, otherwise 0."
+      - name: aging_90_plus
+        description: "Total amount due when days overdue is above 90, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_finance_pnl_monthly
+    description: "Profit and loss movements by month, account type and account category, taken from the ledger. Grain: one row per year, month_number, account_type, account_category. Dynamic table in the reporting project; reads dim_date, fact_general_ledger, dim_gl_account."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: account_category
+        description: "Category grouping for reporting"
+      - name: net_amount
+        description: "Total base currency net."
+      - name: total_debits
+        description: "Total base currency debit."
+      - name: total_credits
+        description: "Total base currency credit."
+      - name: transaction_count
+        description: "Number of rows with gl transaction key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_gl_trial_balance
+    description: "Trial balance by ledger account: total debits, total credits and the net balance. Grain: one row per gl_account_key. Dynamic table in the reporting project; reads fact_general_ledger, dim_gl_account."
+    columns:
+      - name: gl_account_key
+        description: "FK to FINANCE.DIM_GL_ACCOUNT Text hash in the composite models; -1 when unknown."
+      - name: account_number
+        description: "GL account number"
+      - name: account_name
+        description: "Account display name"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: account_sub_type
+        description: "Sub-type (Current Asset, Fixed Asset, Current Liability, Long-Term Liability, Operating Revenue, COGS, Operating Expense)"
+      - name: account_category
+        description: "Category grouping for reporting"
+      - name: report_date
+        description: "Today's date."
+      - name: total_debits
+        description: "Total base currency debit."
+      - name: total_credits
+        description: "Total base currency credit."
+      - name: net_balance
+        description: "Total base currency net."
+      - name: transaction_count
+        description: "Number of rows with gl transaction key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_balance_sheet_monthly
+    description: "Balance sheet by legal entity, period and account grouping: opening balance, movement and closing balance in the entity's own currency and in the reporting currency. Grain: one row per legal_entity_key, fiscal_year, fiscal_period, financial_statement_section, account_type, account_sub_type, group_account_number. Dynamic table in the reporting project; reads fact_fx_rate_daily, dim_gl_account, fact_gl_period_balance, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: financial_statement_section
+        description: "Section within statement"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: account_sub_type
+        description: "Sub-type (Current Asset, Fixed Asset, Current Liability, Long-Term Liability, Operating Revenue, COGS, Operating Expense)"
+      - name: group_account_number
+        description: "Account in the group chart of accounts this local account rolls up to, for consolidation across ERPs."
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: opening_balance
+        description: "Total opening balance."
+      - name: period_movement
+        description: "Total period net."
+      - name: closing_balance
+        description: "Total closing balance."
+      - name: presented_balance
+        description: "Total None when account type is one of 'Liability', 'Equity', otherwise closing balance."
+      - name: reporting_currency_code
+        description: "Given by the reporting_currency macro."
+      - name: closing_rate
+        description: "Highest given by the fx_rate macro."
+      - name: closing_balance_reporting
+        description: "Total closing balance multiplied by given by the fx_rate macro."
+      - name: account_count
+        description: "Number of distinct gl account key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_gl_budget_variance_monthly
+    description: "Actual against budget and forecast by legal entity, period, cost centre and ledger account, with the variance. Grain: one row per legal_entity_key, fiscal_year, fiscal_period, cost_center_key, gl_account_key. Dynamic table in the reporting project; reads dim_gl_account, fact_gl_period_balance, dim_cost_center, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+      - name: cost_center_name
+        description: "Display name of the cost centre."
+      - name: function_name
+        description: "Function for the income statement by function: Cost of Sales, Selling, Marketing, Research and Development, General and Administrative or Operations."
+      - name: gl_account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: account_number
+        description: "GL account number"
+      - name: account_name
+        description: "Account display name"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: financial_statement
+        description: "Primary financial statement (Balance Sheet, Income Statement, Cash Flow)"
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: actual_amount
+        description: "Actual amount."
+      - name: budget_amount
+        description: "Budget amount."
+      - name: forecast_amount
+        description: "Forecast amount."
+      - name: budget_variance
+        description: "Actual amount less budget amount."
+      - name: budget_variance_pct
+        description: "(actual amount less budget amount) divided by size of budget amount, ignoring sign when budget amount is not 0, otherwise empty."
+      - name: forecast_variance
+        description: "Actual amount less forecast amount."
+      - name: is_favourable
+        description: "None when account type is one of 'Revenue', 'Income', 'Expense', 'Cost of Sales', otherwise empty."
+      - name: has_budget
+        description: "True when the ledger holds a Budget figure for the row. Without one the row shows actuals only."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_working_capital_monthly
+    description: "Working capital by legal entity and period: receivables, payables, inventory and cash, with days sales outstanding, days payable outstanding and net working capital. Grain: one row per legal_entity_key, fiscal_year, fiscal_period. Dynamic table in the reporting project; reads dim_gl_account, fact_gl_period_balance, dim_accounting_period, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: days_in_period
+        description: "Number of days from period start date to period end date plus 1, or when empty."
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: trade_receivables
+        description: "Trade receivables."
+      - name: trade_payables
+        description: "Trade payables."
+      - name: inventory
+        description: "Inventory."
+      - name: cash
+        description: "Cash."
+      - name: revenue
+        description: "Revenue."
+      - name: cost_of_sales
+        description: "Cost of sales."
+      - name: current_assets
+        description: "Current assets."
+      - name: current_liabilities
+        description: "Current liabilities."
+      - name: net_working_capital
+        description: "Current assets less current liabilities."
+      - name: days_sales_outstanding
+        description: "Trade receivables divided by revenue multiplied by number of days from period start date to period end date plus 1, or when empty when revenue is not 0, otherwise empty."
+      - name: days_payable_outstanding
+        description: "Trade payables divided by cost of sales multiplied by number of days from period start date to period end date plus 1, or when empty when cost of sales is not 0, otherwise empty."
+      - name: days_inventory_outstanding
+        description: "Inventory divided by cost of sales multiplied by number of days from period start date to period end date plus 1, or when empty when cost of sales is not 0, otherwise empty."
+      - name: cash_conversion_cycle_days
+        description: "(trade receivables divided by revenue plus inventory divided by cost of sales less trade payables divided by cost of sales) multiplied by number of days from period start date to period end date plus 1, or when empty when revenue is not 0 and cost of sales is not 0, otherwise empty."
+      - name: current_ratio
+        description: "Current assets divided by current liabilities when current liabilities is not 0, otherwise empty."
+      - name: quick_ratio
+        description: "(current assets less inventory) divided by current liabilities when current liabilities is not 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_cash_flow_monthly
+    description: "Cash flow by legal entity, month and cash flow category: inflows, outflows and the net. Grain: one row per legal_entity_key, month_start_date, cash_flow_category. Dynamic table in the reporting project; reads dim_gl_account, fact_general_ledger, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: functional_currency_code
+        description: "Currency the entity keeps its books in."
+      - name: month_start_date
+        description: "Month start date."
+      - name: cash_flow_category
+        description: "Section of the cash flow statement movements on this account belong to: Operating, Investing, Financing, or Cash for the cash accounts themselves."
+      - name: cash_inflow
+        description: "Total cash effect when cash effect is above 0, otherwise 0."
+      - name: cash_outflow
+        description: "Total None when cash effect is below 0, otherwise 0."
+      - name: net_cash_flow
+        description: "Total cash effect."
+      - name: journal_count
+        description: "Number of distinct journal entry ID."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_journal_entry_testing
+    description: "Journal entries with the flags auditors test for: unbalanced, self-approved, unapproved, manual, weekend and late postings. Grain: one row per journal_entry_id. Dynamic table in the reporting project; reads dim_date, fact_general_ledger, dim_accounting_period."
+    columns:
+      - name: journal_entry_id
+        description: "Journal entry ID"
+      - name: journal_entry_number
+        description: "User-facing JE number"
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: fiscal_year
+        description: "Fiscal year"
+      - name: fiscal_period
+        description: "Period number within the fiscal year (1 to 12, or 13 and up for adjustment periods)."
+      - name: entry_timestamp
+        description: "Entry timestamp."
+      - name: posted_timestamp
+        description: "When the line was posted to the ledger, as opposed to the date it is dated (transaction_timestamp)."
+      - name: transaction_source
+        description: "Source module (AP, AR, Payroll, Inventory, Manual)"
+      - name: transaction_type
+        description: "Type (Journal Entry, Invoice, Bill, Payment, Adjustment)"
+      - name: created_by_key
+        description: "FK to DIM_EMPLOYEE (creator) Text hash in the composite models; -1 when unknown."
+      - name: approved_by_key
+        description: "FK to DIM_EMPLOYEE (approver) Text hash in the composite models; -1 when unknown."
+      - name: line_count
+        description: "Line count."
+      - name: total_debit
+        description: "Total debit."
+      - name: total_credit
+        description: "Total credit."
+      - name: is_unbalanced
+        description: "Is unbalanced."
+      - name: is_self_approved
+        description: "Is self approved."
+      - name: is_unapproved
+        description: "Is unapproved."
+      - name: is_manual
+        description: "Is manual."
+      - name: is_weekend_entry
+        description: "Is weekend entry."
+      - name: is_out_of_hours
+        description: "Is out of hours."
+      - name: is_posted_after_close
+        description: "Is posted after close."
+      - name: is_backdated
+        description: "Is backdated."
+      - name: is_round_amount
+        description: "Is round amount."
+      - name: is_reversing
+        description: "True if reversing entry"
+      - name: is_adjustment
+        description: "True if adjustment entry"
+      - name: risk_score
+        description: "1 when g.is_unbalanced, otherwise 0 plus 1 when g.is_self_approved, otherwise 0 plus 1 when g.is_manual, otherwise 0 plus 1 when g.is_weekend_entry, otherwise 0 plus 1 when g.is_out_of_hours, otherwise 0 plus 1 when g.is_posted_after_close, otherwise 0 plus 1 when g.is_backdated, otherwise 0 plus 1 when g.is_round_amount, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_period_close_status
+    description: "Close status of each accounting period: dates, status, days to close and whether it closed late, and the journals posted in and after the close. Grain: one row per accounting_period_key. Dynamic table in the reporting project; reads fact_general_ledger, dim_accounting_period, dim_legal_entity."
+    columns:
+      - name: accounting_period_key
+        description: "Key of the accounting period: a hash, not a number."
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: fiscal_year
+        description: "Fiscal year"
+      - name: fiscal_period
+        description: "Period number within the fiscal year (1 to 12, or 13 and up for adjustment periods)."
+      - name: period_name
+        description: "Accounting period (e.g., \"2025-11\", \"Q4 2025\")"
+      - name: period_start_date
+        description: "First day of the period."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: period_status
+        description: "Future, Open, Soft Close, Closed or Locked."
+      - name: closed_timestamp
+        description: "When the period was closed; empty while open."
+      - name: reopen_count
+        description: "Times the period was reopened after closing."
+      - name: days_to_close
+        description: "Number of days from period end date to closed timestamp."
+      - name: close_target_days
+        description: "5."
+      - name: is_closed_late
+        description: "True when the period was closed more than 5 days after it ended."
+      - name: journal_count
+        description: "Number of rows with journal entry ID."
+      - name: manual_journal_count
+        description: "Total is manual."
+      - name: journals_in_last_five_days
+        description: "Total 1 when posted timestamp is above None, otherwise 0."
+      - name: journals_posted_after_close
+        description: "Total 1 when not (closed timestamp is empty) and posted timestamp is above closed timestamp, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_intercompany_reconciliation
+    description: "Intercompany balances of each pair of legal entities by period, converted to the reporting currency, with the difference between the two sides. Grain: one row per legal_entity_id, partner_legal_entity_id, fiscal_year, fiscal_period. Dynamic table in the reporting project; reads fact_fx_rate_daily, fact_gl_period_balance."
+    columns:
+      - name: legal_entity_id
+        description: "Entity whose books hold the balance."
+      - name: partner_legal_entity_id
+        description: "Partner legal entity ID."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: closing_balance
+        description: "Balance at the end of the period: opening plus net. Debits positive, credits negative."
+      - name: partner_functional_currency_code
+        description: "Partner functional currency code."
+      - name: partner_closing_balance
+        description: "Partner closing balance."
+      - name: reporting_currency_code
+        description: "Given by the reporting_currency macro."
+      - name: closing_balance_reporting
+        description: "Closing balance reporting."
+      - name: partner_closing_balance_reporting
+        description: "Partner closing balance reporting."
+      - name: difference_reporting
+        description: "Closing balance reporting, or 0 when empty plus partner closing balance reporting, or 0 when empty."
+      - name: is_matched
+        description: "True when both entities report a closing balance and the two balances, converted to the reporting currency, cancel out to within 1."
+      - name: is_missing_on_partner
+        description: "True when the partner entity has no closing balance for the period."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_fixed_asset_rollforward
+    description: "Fixed asset roll-forward by legal entity, depreciation book, period, asset class and currency: cost, depreciation, impairment, revaluation, disposals and net book value. Grain: one row per legal_entity_key, depreciation_book, fiscal_year, fiscal_period, asset_class, currency_code. Dynamic table in the reporting project; reads fact_asset_depreciation, dim_fixed_asset, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: depreciation_book
+        description: "Book the figures are kept in: Corporate, Tax, IFRS or Local GAAP."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: asset_class
+        description: "Land, Buildings, Leasehold Improvements, Plant and Machinery, Vehicles, IT Equipment, Furniture and Fittings, Intangible, Right-of-Use or Construction in Progress."
+      - name: currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: asset_count
+        description: "Number of distinct fixed asset durable key."
+      - name: cost_basis
+        description: "Total cost basis."
+      - name: depreciation_charge
+        description: "Total depreciation amount."
+      - name: accumulated_depreciation
+        description: "Total accumulated depreciation."
+      - name: impairment
+        description: "Total impairment amount."
+      - name: revaluation
+        description: "Total revaluation amount."
+      - name: net_book_value
+        description: "Total net book value."
+      - name: disposal_count
+        description: "Total 1 when f.is_disposed_in_period, otherwise 0."
+      - name: disposal_gain_loss
+        description: "Total disposal gain loss."
+      - name: fully_depreciated_count
+        description: "Total 1 when net book value is salvage value, or 0 when empty or below, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ar_collections_monthly
+    description: "Customer collections by legal entity and month: invoiced against collected, applied and unapplied cash, discounts, write-offs, and days to pay. Grain: one row per legal_entity_key, month_start_date. Dynamic table in the reporting project; reads fact_ar_invoice, fact_ar_receipt, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: month_start_date
+        description: "Month start date."
+      - name: invoice_count
+        description: "Invoice count, or 0 when empty."
+      - name: invoiced_amount
+        description: "Invoiced amount, or 0 when empty."
+      - name: receipt_count
+        description: "Receipt count, or 0 when empty."
+      - name: collected_amount
+        description: "Collected amount, or 0 when empty."
+      - name: applied_amount
+        description: "Applied amount, or 0 when empty."
+      - name: unapplied_amount
+        description: "Unapplied amount, or 0 when empty."
+      - name: discount_taken_amount
+        description: "Discount taken amount, or 0 when empty."
+      - name: write_off_amount
+        description: "Receipt write off amount, or 0 when empty plus invoice write off amount, or 0 when empty."
+      - name: reversed_receipt_count
+        description: "Reversed receipt count, or 0 when empty."
+      - name: average_days_to_pay
+        description: "Days x amount divided by dated applied amount when dated applied amount is not 0, otherwise empty."
+      - name: paid_late_share
+        description: "Paid late amount divided by applied amount when applied amount is not 0, otherwise empty."
+      - name: collected_to_invoiced_ratio
+        description: "Collected amount divided by invoiced amount when invoiced amount is not 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ap_payments_monthly
+    description: "Supplier payments by legal entity and month: bills raised, payments made, days to pay, the share paid on time or early, and discounts taken or missed. Grain: one row per legal_entity_key, month_start_date. Dynamic table in the reporting project; reads fact_ap_bill, fact_ap_payment, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: month_start_date
+        description: "Month start date."
+      - name: bill_count
+        description: "Bill count, or 0 when empty."
+      - name: billed_amount
+        description: "Billed amount, or 0 when empty."
+      - name: po_backed_bill_share
+        description: "Bills with po count divided by bill count when bill count is not 0, otherwise empty."
+      - name: payment_count
+        description: "Payment count, or 0 when empty."
+      - name: paid_amount
+        description: "Paid amount, or 0 when empty."
+      - name: void_payment_count
+        description: "Void payment count, or 0 when empty."
+      - name: average_days_to_pay
+        description: "Days x amount divided by dated paid amount when dated paid amount is not 0, otherwise empty."
+      - name: paid_on_time_share
+        description: "Paid on time amount divided by paid amount when paid amount is not 0, otherwise empty."
+      - name: paid_early_share
+        description: "Paid early amount divided by paid amount when paid amount is not 0, otherwise empty."
+      - name: discount_available_amount
+        description: "Discount available amount, or 0 when empty."
+      - name: discount_taken_amount
+        description: "Discount taken amount, or 0 when empty."
+      - name: discount_missed_amount
+        description: "Discount available amount, or 0 when empty less discount taken amount, or 0 when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_forecast_period
+    description: "The calendar the forecast reports use: the weeks and months counted forward from the as-of date, each marked as actual or forecast. Grain: one row per series_code, period_number, as_of_date. View in the reporting project; reads no models."
+    columns:
+      - name: series_code
+        description: "Series code."
+      - name: period_number
+        description: "Period number."
+      - name: period_type
+        description: "Period type."
+      - name: start_date
+        description: "Start date."
+      - name: end_date
+        description: "End date."
+      - name: as_of_date
+        description: "As of date."
+      - name: period_status
+        description: "'actual' when the period ended before the as-of date, 'forecast' when it starts on or after it, and 'part actual' when the as-of date falls inside it."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_forecast_window
+    description: "The forecast windows (such as the year to date and the rest of the year) with their dates and the number of actual and forecast days in each. Grain: one row per window_code, as_of_date. View in the reporting project; reads no models."
+    columns:
+      - name: window_code
+        description: "Window code."
+      - name: window_name
+        description: "Window name."
+      - name: window_type
+        description: "Window type."
+      - name: as_of_date
+        description: "As of date."
+      - name: start_date
+        description: "Start date."
+      - name: end_date
+        description: "End date."
+      - name: days
+        description: "End date less start date plus 1."
+      - name: actual_days
+        description: "Highest of 0 and lowest of as of date less start date and end date less start date plus 1."
+      - name: forecast_days
+        description: "End date less start date plus 1 less highest of 0 and lowest of as of date less start date and end date less start date plus 1."
+      - name: fiscal_year
+        description: "The fiscal year the window belongs to, named after the calendar year it ends in. It follows the configured first month of the fiscal year."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_finance_forecast_period
+    description: "Actual, budget and forecast by legal entity, cost centre, ledger account and period, with the outturn for each period. The other finance forecast reports are built on it. Grain: one row per legal_entity_key, cost_center_key, gl_account_key, fiscal_year, fiscal_period, as_of_date. View in the reporting project; reads dim_gl_account, fact_gl_period_balance, dim_accounting_period, dim_cost_center, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: cost_center_key
+        description: "Key of the cost centre this row refers to; -1 when the record has not arrived."
+      - name: cost_center_name
+        description: "Display name of the cost centre."
+      - name: gl_account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: account_number
+        description: "GL account number"
+      - name: account_name
+        description: "Account display name"
+      - name: account_type
+        description: "Account type (Asset, Liability, Equity, Revenue, Expense)"
+      - name: functional_currency_code
+        description: "Currency of the amounts: the entity's functional currency."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: fiscal_period
+        description: "Fiscal period within the year."
+      - name: period_end_date
+        description: "Last day of the period."
+      - name: as_of_date
+        description: "As of date."
+      - name: period_status
+        description: "'actual' when period end date is below as of date, otherwise 'forecast'."
+      - name: actual_amount
+        description: "Actual amount, or 0 when empty."
+      - name: budget_amount
+        description: "Budget amount, or 0 when empty."
+      - name: loaded_forecast
+        description: "Loaded forecast."
+      - name: outturn_amount
+        description: "The best estimate of the whole period: the actual once the period has ended; otherwise the loaded forecast when there is one; otherwise 0 for an adjustment period; otherwise the run rate (the average actual per period)."
+      - name: outturn_basis
+        description: "Where the outturn amount comes from: 'actual' for a period that has ended, 'loaded forecast' when a forecast was loaded, otherwise 'run rate'."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_finance_outturn
+    description: "Full-year outturn by legal entity, cost centre and ledger account: actual to date plus forecast for the rest of the year, against budget. Grain: one row per legal_entity_key, cost_center_key, gl_account_key, fiscal_year, as_of_date. View in the reporting project; reads vw_finance_forecast_period."
+    columns:
+      - name: legal_entity_key
+        description: "Legal entity key."
+      - name: cost_center_key
+        description: "Cost centre key."
+      - name: gl_account_key
+        description: "Gl account key."
+      - name: legal_entity_name
+        description: "Legal entity name."
+      - name: cost_center_name
+        description: "Cost centre name."
+      - name: account_number
+        description: "Account number."
+      - name: account_name
+        description: "Account name."
+      - name: account_type
+        description: "Account type."
+      - name: functional_currency_code
+        description: "Functional currency code."
+      - name: fiscal_year
+        description: "Fiscal year."
+      - name: as_of_date
+        description: "As of date."
+      - name: actual_periods
+        description: "Number of rows with 1 when period status is 'actual', otherwise empty."
+      - name: forecast_periods
+        description: "Number of rows with 1 when period status is 'forecast', otherwise empty."
+      - name: actual_to_date
+        description: "Total outturn amount when period status is 'actual', otherwise 0."
+      - name: forecast_remaining
+        description: "Total outturn amount when period status is 'forecast', otherwise 0."
+      - name: outturn_amount
+        description: "Total outturn amount."
+      - name: budget_to_date
+        description: "Total budget amount when period status is 'actual', otherwise 0."
+      - name: budget_amount
+        description: "Total budget amount."
+      - name: variance_to_budget
+        description: "Total outturn amount less total budget amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_cash_forecast
+    description: "Expected cash receipts and payments by week for each legal entity, built from open customer invoices and supplier bills. Grain: one row per legal_entity_key, currency_code, as_of_date, bucket_number. View in the reporting project; reads fact_ar_invoice, fact_ap_bill, vw_forecast_period, dim_legal_entity."
+    columns:
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: currency_code
+        description: "Invoice currency"
+      - name: as_of_date
+        description: "As of date."
+      - name: bucket_number
+        description: "Bucket number."
+      - name: bucket_type
+        description: "'overdue' for items due before the as-of date, 'week' for items due in one of the 13 forecast weeks, and 'later or no due date' for items due after the thirteenth week or with no due date."
+      - name: week_start_date
+        description: "Latest start date."
+      - name: week_end_date
+        description: "Latest end date."
+      - name: expected_receipts
+        description: "Total receipts."
+      - name: expected_payments
+        description: "Total payments."
+      - name: net_cash
+        description: "Total receipts less total payments."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_revenue_forecast
+    description: "Forecast recurring revenue and sales pipeline by month and currency: contracted recurring revenue, open and weighted pipeline, and pipeline already past its close date. Grain: one row per month_start, currency_code. View in the reporting project; reads vw_forecast_period, dim_subscription, dim_opportunity."
+    columns:
+      - name: month_start
+        description: "Month start, or month start when empty."
+      - name: currency_code
+        description: "Currency code, or currency code when empty."
+      - name: contracted_recurring_revenue
+        description: "Contracted recurring revenue, or 0 when empty."
+      - name: subscriptions
+        description: "Subscriptions, or 0 when empty."
+      - name: open_pipeline
+        description: "Open pipeline, or 0 when empty."
+      - name: weighted_pipeline
+        description: "Weighted pipeline, or 0 when empty."
+      - name: past_due_pipeline
+        description: "Past due pipeline, or 0 when empty."
+      - name: opportunities
+        description: "Opportunities, or 0 when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_finance_forecast_accuracy
+    description: "How accurate the finance forecast is: bias and weighted absolute percentage error (WAPE) by forecast window and legal entity. Grain: one row per window_code, legal_entity_key, as_of_date. View in the reporting project; reads vw_finance_forecast_period, vw_forecast_window."
+    columns:
+      - name: window_code
+        description: "Window code."
+      - name: window_name
+        description: "Window name."
+      - name: legal_entity_key
+        description: "Legal entity key."
+      - name: legal_entity_name
+        description: "Legal entity name."
+      - name: functional_currency_code
+        description: "Functional currency code."
+      - name: as_of_date
+        description: "As of date."
+      - name: forecasts
+        description: "Number of rows."
+      - name: actual_amount
+        description: "Total actual amount."
+      - name: forecast_amount
+        description: "Total loaded forecast."
+      - name: bias
+        description: "Total loaded forecast less total actual amount."
+      - name: absolute_error
+        description: "Total size of loaded forecast less actual amount, ignoring sign."
+      - name: wape
+        description: "Total size of loaded forecast less actual amount, ignoring sign divided by total size of actual amount, ignoring sign when total size of actual amount, ignoring sign is not 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: snap_forecast
+    description: "Each forecast as it was made, kept so that it can be scored once the month has happened. The history cannot be rebuilt from the sources, so this table is never fully refreshed. Grain: one row per forecast_snapshot_key. Snapshot table in the reporting project; reads vw_finance_forecast_period, vw_revenue_forecast."
+    columns:
+      - name: forecast_snapshot_key
+        description: "Given by the dbt_utils macro."
+      - name: forecast_date
+        description: "Forecast date."
+      - name: forecast_kind
+        description: "Forecast kind."
+      - name: legal_entity_key
+        description: "Legal entity key."
+      - name: cost_center_key
+        description: "Cost centre key."
+      - name: gl_account_key
+        description: "Gl account key."
+      - name: currency_code
+        description: "Currency code."
+      - name: target_month
+        description: "Target month."
+      - name: amount
+        description: "Amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_forecast_snapshot_accuracy
+    description: "Saved forecasts scored against what happened, by kind of forecast and how many months ahead they were made. Only months that have ended are scored, so it is empty until the first saved forecast month has passed. Grain: one row per forecast_kind, currency_code, months_ahead. View in the reporting project; reads snap_forecast, vw_finance_forecast_period, dim_opportunity."
+    columns:
+      - name: forecast_kind
+        description: "Forecast kind."
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: months_ahead
+        description: "Months ahead."
+      - name: forecasts
+        description: "Number of rows."
+      - name: actual_amount
+        description: "Total actual."
+      - name: forecast_amount
+        description: "Total forecast."
+      - name: bias
+        description: "Total forecast less total actual."
+      - name: absolute_error
+        description: "Total size of forecast less actual, ignoring sign."
+      - name: wape
+        description: "Total size of forecast less actual, ignoring sign divided by total size of actual, ignoring sign when total size of actual, ignoring sign is not 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_bank_reconciliation_monthly
+    description: "Bank statement lines by account and month: lines, lines not yet matched to the ledger, money in and out, and the net amount still unmatched. Grain: one row per month_start_date, bank_account_id. Dynamic table in the reporting project; reads fact_bank_transaction, dim_bank_account."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of transaction date."
+      - name: bank_account_id
+        description: "Business identifier of the bank account; used to find `bank_account_key`."
+      - name: account_name
+        description: "Account name."
+      - name: bank_name
+        description: "Bank name."
+      - name: currency_code
+        description: "Currency code."
+      - name: line_count
+        description: "Number of rows."
+      - name: unmatched_count
+        description: "Total 0 when F.IS_RECONCILED, otherwise 1."
+      - name: money_in
+        description: "Total transaction amount when transaction amount is above 0, otherwise 0."
+      - name: money_out
+        description: "Total None when transaction amount is below 0, otherwise 0."
+      - name: unmatched_net_amount
+        description: "Total 0 when F.IS_RECONCILED, otherwise transaction amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_revenue_recognition_monthly
+    description: "Revenue recognition by month, legal entity and currency: the amount scheduled, the amount recognised and the amount deferred. Grain: one row per month_start_date, legal_entity_name, currency_code. Dynamic table in the reporting project; reads fact_revenue_schedule, dim_legal_entity, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of recognition date."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: scheduled_amount
+        description: "Total scheduled amount."
+      - name: recognised_amount
+        description: "Total scheduled amount when F.IS_RECOGNISED, otherwise 0."
+      - name: deferred_amount
+        description: "Total 0 when F.IS_RECOGNISED, otherwise scheduled amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_tax_return_summary
+    description: "Tax by return period, legal entity, jurisdiction and currency: output tax, input tax and the tax owed. Grain: one row per return_period, legal_entity_name, jurisdiction, currency_code. Dynamic table in the reporting project; reads fact_tax_transaction, dim_tax_code, dim_legal_entity, dim_currency."
+    columns:
+      - name: return_period
+        description: "Return period."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: jurisdiction
+        description: "Jurisdiction."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: output_tax
+        description: "Total tax amount when None is 'output', otherwise 0."
+      - name: input_tax
+        description: "Total tax amount when None is 'input', otherwise 0."
+      - name: tax_owed
+        description: "Total tax amount when None is 'output', otherwise 0 less total tax amount when None is 'input', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_lease_commitments_monthly
+    description: "Lease commitments by month and currency: payments, interest, depreciation and the liability balance. Grain: one row per month_start_date, currency_code. Dynamic table in the reporting project; reads fact_lease_schedule, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period date."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: lease_count
+        description: "Number of distinct lease key."
+      - name: payment_amount
+        description: "Total payment amount."
+      - name: interest_amount
+        description: "Total interest amount."
+      - name: depreciation_amount
+        description: "Total depreciation amount."
+      - name: liability_balance
+        description: "Total liability balance."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_debt_repayments_monthly
+    description: "Loan repayments by month and currency: principal repaid, interest paid, and the balance still outstanding. Grain: one row per month_start_date, currency_code. Dynamic table in the reporting project; reads fact_loan_schedule, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period date."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: repayment_amount
+        description: "Total repayment amount."
+      - name: interest_amount
+        description: "Total interest amount."
+      - name: balance_outstanding
+        description: "Total balance outstanding."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_intercompany_monthly
+    description: "Intercompany amounts by month, legal entity and currency, and the amount not yet eliminated on consolidation. Grain: one row per month_start_date, legal_entity_name, currency_code. Dynamic table in the reporting project; reads fact_intercompany, dim_legal_entity, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of transaction date."
+      - name: legal_entity_name
+        description: "Display name of the entity."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: intercompany_amount
+        description: "Total intercompany amount."
+      - name: not_eliminated_amount
+        description: "Total 0 when F.IS_ELIMINATED, otherwise intercompany amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

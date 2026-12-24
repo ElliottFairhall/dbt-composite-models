@@ -1,0 +1,61 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/LOCATIONS/V064__semantic_models/locations_semantic_model.yaml
+name: locations_semantic_model
+description: Semantic model for Locations domain, covering store attributes and performance.
+tables:
+- name: locations
+  description: Location/Store dimension.
+  base_table:
+    database: MODELS_DB
+    schema: REFERENCE_DATA
+    table: DIM_LOCATION
+  primary_key:
+    columns:
+    - LOCATION_KEY
+  dimensions:
+  - name: location_key
+    expr: LOCATION_KEY
+    data_type: VARCHAR
+  - name: location_name
+    expr: LOCATION_NAME
+    data_type: VARCHAR
+    synonyms:
+    - store_name
+    - branch_name
+  - name: city
+    expr: CITY
+    data_type: VARCHAR
+  - name: region
+    expr: REGION
+    data_type: VARCHAR
+    sample_values:
+    - North
+    - South
+    - East
+    - West
+    - Midwest
+  - name: type
+    expr: LOCATION_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - Retail Store
+    - Warehouse
+    - Office
+    - Pop-up
+  facts:
+  - name: square_footage
+    expr: SQUARE_FOOTAGE
+    data_type: NUMBER
+    synonyms:
+    - area
+    - size
+  metrics:
+  - name: location_count
+    expr: COUNT(*)
+    description: Total number of locations.
+    synonyms:
+    - store_count
+  - name: total_sqft
+    expr: SUM(square_footage)
+    description: Total square footage across all locations.
+relationships: null

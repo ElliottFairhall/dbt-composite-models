@@ -1,0 +1,39 @@
+version: 2
+
+models:
+
+  - name: dt_reservations_monthly
+    description: "Table reservations by month, location and booking channel: reservations, covers (party size) and no-shows. Grain: one row per month_start_date, location_name, booking_channel. Dynamic table in the reporting project; reads fact_table_reservation, dim_location."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of reserved at."
+      - name: location_name
+        description: "Location name"
+      - name: booking_channel
+        description: "Booking channel."
+      - name: reservation_count
+        description: "Number of rows."
+      - name: party_size
+        description: "Total party size."
+      - name: no_show_count
+        description: "Total 1 when None is 'no_show', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_food_safety_monthly
+    description: "Food safety checks by month, location and type: how many were carried out and how many failed. Grain: one row per month_start_date, location_name, check_type. Dynamic table in the reporting project; reads fact_food_safety_check, dim_location."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of checked at."
+      - name: location_name
+        description: "Location name"
+      - name: check_type
+        description: "Check type."
+      - name: check_count
+        description: "Number of rows."
+      - name: failed_count
+        description: "Total 1 when not (F.IS_PASSED), otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

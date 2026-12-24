@@ -1,0 +1,100 @@
+# What each dbt project is for, written by hand. generate_project_docs.py joins this with what it reads from
+# the models (the list, the keys, what each reads and what reads it) to write each project's README.md.
+#
+# purpose: what the project holds and the business questions it serves; two or three sentences.
+# use:     how the project is used: who reads it, and what to know before changing it.
+# The build order and which project reads which come from composite_projects/order.yml.
+
+shared:
+  purpose: "The customer record every other domain points at. It holds the customer dimension and the bridges that match the same person across source systems into one unified customer."
+  use: "Build it first among the domains. Anything that needs a customer joins to dim_customer or, to follow one person across systems, to dim_unified_customer."
+reference_data:
+  purpose: "The shared reference data: the calendar and clock, currencies and exchange rates, legal entities, locations, employees, vendors, campaigns, promotions, channels and organisation units. Facts in every other project link to these."
+  use: "Foundations for every domain. dim_date, dim_time and dim_currency are used almost everywhere, so a change here needs the whole pipeline rebuilt and tested."
+finance:
+  purpose: "The general ledger and everything around it: accounts, cost centres and periods, payables and receivables, bank transactions, tax, fixed assets, leases, loans, intercompany balances and revenue schedules."
+  use: "Used by the finance team and auditors. Money columns keep their own currency; conversion to the reporting currency is done in the reports."
+orders:
+  purpose: "Customer orders and what happens to them: order lines, promotions applied, shipments, returns, abandoned baskets, the order-to-cash cycle and customer lifecycle by month."
+  use: "The source for sales reporting. A sale is an order line that is neither cancelled nor deleted; see the definitions page."
+products:
+  purpose: "The product catalogue and its commercial position: products, price lists, stock levels by location and day, and budgets by day."
+  use: "Read by the order, supply chain and inventory reports. Prices are held with the dates they apply, so a price in force on a day can be found."
+payments:
+  purpose: "Payment processing: payments, gateway transactions, payouts to the bank and card disputes (chargebacks)."
+  use: "Used to reconcile payouts to bank lines, measure fees and authorisation rates, and track disputes."
+subscriptions:
+  purpose: "Recurring revenue: subscriptions and plans, invoices, metered usage, every movement in monthly recurring revenue (new, expansion, contraction, churn, reactivation) and revenue retention."
+  use: "The source of the subscription metrics such as MRR, ARR and churn. Movements are stored as events so any day can be rebuilt."
+customers:
+  purpose: "What is known about a customer beyond the record itself: loyalty memberships and their activity, communication preferences and churn-risk scores."
+  use: "Used for loyalty, retention and targeting reports. Preferences and consent decide who may be contacted."
+customer_service:
+  purpose: "The support desk: tickets and their messages, agents, categories and customer interactions across channels."
+  use: "The source for response and resolution times, backlog, satisfaction and agent performance."
+sales_crm:
+  purpose: "The sales process: leads, accounts, contacts, opportunities and their stage changes, the daily pipeline snapshot, quotes, forecasts, quotas and commission."
+  use: "The source for pipeline, win rate, forecast accuracy and sales activity. The daily pipeline snapshot is kept so a past day can be seen as it was."
+marketing:
+  purpose: "Marketing activity and its results: campaigns, ads, audiences, offers, creatives, web sessions and events, touchpoints, attribution, spend, organic performance and event registrations."
+  use: "The source for channel performance, attribution and return on spend. Attribution links web sessions to customers and orders inside a window set by a project variable."
+email_marketing:
+  purpose: "Email programmes: campaigns, automated flows, lists, daily sends and results, and daily list size and health."
+  use: "The source for open, click and unsubscribe rates and list health."
+paid_media:
+  purpose: "Paid advertising on external platforms: accounts, campaigns, ads, and daily delivery, spend and conversions."
+  use: "The source for platform and campaign performance. Spend is kept in the account's currency and never added across currencies."
+product_analytics:
+  purpose: "How people use the product: users, sessions, events, features, and experiments with their assignments and results."
+  use: "The source for active users, feature adoption, retention and experiment readouts."
+engineering:
+  purpose: "Software delivery: repositories, engineers, services, pull requests, issues, builds, deployments and incidents."
+  use: "The source for the DORA delivery measures, cycle times, build health and incident reporting."
+work_management:
+  purpose: "Projects and the work inside them: projects, sprints, work items and their status changes, risks and resource bookings."
+  use: "The source for delivery tracking, sprint throughput and resource planning."
+recruiting:
+  purpose: "Hiring: job openings, candidates, applications by stage and interviews."
+  use: "The source for the hiring funnel, time to hire and source-channel effectiveness. Candidate details are personal data and are masked."
+workforce:
+  purpose: "People and their working lives: shifts, time punches and labour cost, leave, headcount and plans, payroll summaries, benefits, training, goals, performance reviews, sentiment surveys and safety incidents."
+  use: "Contains personal data. Columns that identify a person are classified and masked, and reports use aggregates."
+risk_compliance:
+  purpose: "Risk and compliance: the risk register, control tests and data subject requests."
+  use: "Used for the risk register and for tracking data requests against their deadlines."
+supply_chain:
+  purpose: "Buying and stock: purchase orders, receipts, matching, inventory transactions and monthly balances, demand forecasts, vendor performance and the procure-to-pay cycle."
+  use: "The source for supplier performance, stock turnover and purchasing reports."
+locations:
+  purpose: "Facts about places: performance targets for each location and the weather at each location."
+  use: "Used to compare trading with targets and conditions. Locations themselves are in reference_data."
+sustainability:
+  purpose: "Environmental measures: energy use and greenhouse gas emissions by location and scope."
+  use: "The source for emissions reporting. Part of the figure may be estimated, and the report says how much."
+sectors_contracts:
+  purpose: "Contracts for clients that manage them: the contract, its obligations and the events in its life."
+  use: "An optional sector project. It is only built for a deployment that needs it."
+sectors_food_service:
+  purpose: "Food service specifics: restaurant locations, food products, table reservations, table service orders and food safety checks."
+  use: "An optional sector project for hospitality clients."
+sectors_manufacturing:
+  purpose: "Manufacturing specifics: equipment, bills of material, work orders, maintenance jobs and quality inspections."
+  use: "An optional sector project for manufacturing clients."
+sectors_professional_services:
+  purpose: "Professional services specifics: project milestones, timesheet entries and monthly utilisation."
+  use: "An optional sector project for firms that bill time."
+reporting:
+  purpose: "The reports: 176 dynamic tables and views built over the domain projects, ready for dashboards, with their grain and every column defined."
+  use: "Read by dashboards and analysts. Each report is described in the report catalogue; the notes in docs/report_notes.yml say what each is for."
+metadata:
+  purpose: "The pipeline's own record: the dbt run log, pipeline runs, alerts, report usage, and the normalisation models and their columns."
+  use: "Used to watch the platform: failed runs, alerts and which reports are used. Written by the run itself."
+data_quality:
+  purpose: "Data quality scoring: the metrics each rule produces and the score for each model."
+  use: "Read with the data quality page. The thresholds are project variables."
+demo:
+  purpose: "Staging models over the demonstration data, used to show the platform working without a client's feeds."
+  use: "Switched on and off with the demo_feeds variable. Not part of a client deployment."
+feeds:
+  purpose: "The declaration of every feed the platform reads: the source tables, their columns and their freshness rules. It holds no models."
+  use: "A client feed must match its declaration here; see the feed contract."

@@ -1,0 +1,129 @@
+version: 2
+
+models:
+
+  - name: dt_agent_performance
+    description: "Lifetime performance of each support agent: tickets handled, resolved and escalated, handling and response times, satisfaction, and resolution and escalation rates. Grain: one row per agent_key. Dynamic table in the reporting project; reads fact_support_ticket, dim_agent."
+    columns:
+      - name: agent_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: agent_name
+        description: "Agent full name"
+      - name: team_name
+        description: "Support team name"
+      - name: agent_tier
+        description: "Support tier (T1, T2, T3, Specialist)"
+      - name: total_tickets
+        description: "Number of rows with support ticket key."
+      - name: resolved_tickets
+        description: "Total is solved."
+      - name: escalated_tickets
+        description: "Total is escalated."
+      - name: avg_handle_time_minutes
+        description: "Average total handle time minutes."
+      - name: avg_first_response_minutes
+        description: "Average time to first response minutes."
+      - name: avg_csat_score
+        description: "Average csat score."
+      - name: resolution_rate
+        description: "Total is solved divided by number of rows with support ticket key (empty when that is zero)."
+      - name: escalation_rate
+        description: "Total is escalated divided by number of rows with support ticket key (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_agent_performance_weekly
+    description: "Weekly performance of each support agent: tickets assigned and solved, resolution rate, response and resolution times, satisfaction and SLA breaches. Grain: one row per report_week, agent_name, team_name. Dynamic table in the reporting project; reads fact_support_ticket, dim_agent."
+    columns:
+      - name: report_week
+        description: "Report week."
+      - name: agent_name
+        description: "Agent full name"
+      - name: team_name
+        description: "Support team name"
+      - name: tickets_assigned
+        description: "Tickets assigned."
+      - name: tickets_solved
+        description: "Tickets solved."
+      - name: resolution_rate
+        description: "0 when tickets assigned is 0 and not (tickets solved is empty), otherwise tickets solved divided by tickets assigned."
+      - name: avg_first_response_minutes
+        description: "Average first response minutes."
+      - name: avg_resolution_hours
+        description: "Average resolution hours."
+      - name: avg_csat_score
+        description: "Average csat score."
+      - name: sla_breaches
+        description: "Sla breaches."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ticket_backlog
+    description: "Support tickets that are still open and how long each has been open, for working the backlog. Grain: one row per support_ticket_key. Dynamic table in the reporting project; reads dim_date, fact_support_ticket."
+    columns:
+      - name: support_ticket_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: ticket_id
+        description: "Ticket ID from support system"
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (unified customer) Text hash in the composite models; -1 when unknown."
+      - name: assigned_agent_key
+        description: "FK to CUSTOMER_SERVICE.DIM_AGENT (currently assigned) Text hash in the composite models; -1 when unknown."
+      - name: category_key
+        description: "FK to CUSTOMER_SERVICE.DIM_TICKET_CATEGORY Text hash in the composite models; -1 when unknown."
+      - name: created_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+      - name: open_date
+        description: "Full date."
+      - name: status
+        description: "Status (New, Open, Pending, On Hold, Solved, Closed)"
+      - name: priority
+        description: "Priority (Low, Medium, High, Urgent)"
+      - name: channel
+        description: "Contact channel (Email, Chat, Phone, Web Portal, Social Media, SMS)"
+      - name: is_escalated
+        description: "True if ticket was escalated"
+      - name: csat_score
+        description: "Customer satisfaction score (1-5)"
+      - name: days_open
+        description: "Number of days from full date to today's date."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_ticket_metrics_daily
+    description: "Support tickets by the day they were created, channel and priority: created, solved, closed and escalated, response and resolution times, satisfaction, SLA breaches and reopens. Grain: one row per report_date, channel, priority. Dynamic table in the reporting project; reads dim_date, fact_support_ticket."
+    columns:
+      - name: report_date
+        description: "Full date."
+      - name: created_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+      - name: channel
+        description: "Contact channel (Email, Chat, Phone, Web Portal, Social Media, SMS)"
+      - name: priority
+        description: "Priority (Low, Medium, High, Urgent)"
+      - name: tickets_created
+        description: "Number of distinct support ticket key."
+      - name: tickets_solved
+        description: "Total is solved."
+      - name: tickets_closed
+        description: "Total is closed."
+      - name: tickets_escalated
+        description: "Total is escalated."
+      - name: avg_first_response_minutes
+        description: "Average time to first response minutes."
+      - name: avg_resolution_hours
+        description: "Average time to resolution hours."
+      - name: avg_csat_score
+        description: "Average csat score."
+      - name: sla_breaches_first_response
+        description: "Total first response sla breached."
+      - name: sla_breaches_resolution
+        description: "Total resolution sla breached."
+      - name: total_reopens
+        description: "Total reopen count."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

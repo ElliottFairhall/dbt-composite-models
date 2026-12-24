@@ -1,0 +1,115 @@
+version: 2
+
+models:
+
+  - name: dt_alert_summary
+    description: "Pipeline alerts by day, type, severity, status and owning team: how many were raised, resolved and left open, how many were critical, and how many pipelines they touched. Grain: one row per alert_date, alert_type, severity, status, owner_team. Dynamic table in the reporting project; reads fact_alert."
+    columns:
+      - name: alert_type
+        description: "Pipeline Failure, Pipeline Warning (a model that built with a warning; dbt v2 only), Test Failure, Test Warning or Data Quality."
+      - name: severity
+        description: "Critical, High, Medium or Low. A placeholder scale that needs review."
+      - name: status
+        description: "Open, or Resolved when the node passed on a later run."
+      - name: owner_team
+        description: "Team that owns the fix: the alert_owner_team variable."
+      - name: alert_date
+        description: "First day of the day of record created timestamp."
+      - name: alert_count
+        description: "Number of rows."
+      - name: resolved_count
+        description: "Total 1 when status is 'Resolved', otherwise 0."
+      - name: open_count
+        description: "Total 1 when not (status is one of 'Resolved', 'Suppressed'), otherwise 0."
+      - name: critical_count
+        description: "Total 1 when severity is 'Critical', otherwise 0."
+      - name: distinct_pipelines_impacted
+        description: "Number of distinct related pipeline run key."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_pipeline_health
+    description: "Pipeline runs by day, pipeline and trigger: runs, successes, failures, success rate, run time and rows processed. Grain: one row per run_date, pipeline_name, trigger_type. Dynamic table in the reporting project; reads fact_pipeline_run."
+    columns:
+      - name: pipeline_name
+        description: "Name of the model, seed or snapshot that ran."
+      - name: trigger_type
+        description: "How the run started: manual unless the trigger_type variable is set."
+      - name: run_date
+        description: "First day of the day of start timestamp."
+      - name: run_count
+        description: "Number of rows."
+      - name: success_count
+        description: "Total 1 when status is 'Success', otherwise 0."
+      - name: failure_count
+        description: "Total 1 when status is 'Failed', otherwise 0."
+      - name: skipped_count
+        description: "Total 1 when status is 'Skipped', otherwise 0."
+      - name: success_rate
+        description: "Total 1 when status is 'Success', otherwise 0 divided by total 1 when status is one of 'Success', 'Failed', otherwise 0 (empty when that is zero)."
+      - name: avg_duration_seconds
+        description: "Average number of seconds from start timestamp to end timestamp."
+      - name: max_duration_seconds
+        description: "Latest number of seconds from start timestamp to end timestamp."
+      - name: rows_processed
+        description: "Total rows processed."
+      - name: avg_rows_processed
+        description: "Average rows processed."
+      - name: rows_inserted
+        description: "Total rows inserted."
+      - name: rows_updated
+        description: "Total rows updated."
+      - name: rows_deleted
+        description: "Total rows deleted."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_normalization_view_sql
+    description: "The SQL that builds each normalisation view, with its target and source tables. Used by the platform to create the views, not for business reporting. Grain: one row per model_name. View in the reporting project; reads normalization_model, normalization_model_column."
+    columns:
+      - name: model_name
+        description: "The dbt model that reads a feed."
+      - name: target_fqn
+        description: "Target fqn."
+      - name: source_fqn
+        description: "Source fqn."
+      - name: model_description
+        description: "Latest row per business key from the feed."
+      - name: view_sql
+        description: "The CREATE OR REPLACE VIEW statement for the model: it selects the configured columns from the source, applies the source filter, and keeps the first row of each partition in the configured order."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_reporting_health
+    description: "Use of the reports themselves by day, report, user role and business unit: runs, failures, success rate, duration and rows returned. Grain: one row per execution_date, report_name, report_type, user_role, business_unit_id. View in the reporting project; reads fact_report_usage."
+    columns:
+      - name: report_name
+        description: "The report (reporting model) that was read."
+      - name: report_type
+        description: "dynamic_table or view."
+      - name: user_role
+        description: "Role the query ran under."
+      - name: business_unit_id
+        description: "Not recorded anywhere; always empty."
+      - name: execution_date
+        description: "First day of the day of execution timestamp."
+      - name: execution_count
+        description: "Number of rows."
+      - name: success_count
+        description: "Total 1 when status is 'Success', otherwise 0."
+      - name: failure_count
+        description: "Total 1 when status, or '' when empty is not 'Success', otherwise 0."
+      - name: success_rate
+        description: "Total 1 when status is 'Success', otherwise 0 divided by number of rows (empty when that is zero)."
+      - name: avg_duration_ms
+        description: "Average duration ms."
+      - name: max_duration_ms
+        description: "Highest duration ms."
+      - name: rows_returned
+        description: "Total rows returned."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

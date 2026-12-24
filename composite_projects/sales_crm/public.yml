@@ -1,0 +1,13 @@
+models:
+- dim_account
+- dim_lead
+- dim_opportunity
+- dim_opportunity_stage
+- dim_territory
+- fact_commission
+- fact_forecast_submission
+- fact_opportunity_stage_change
+- fact_pipeline_snapshot_daily
+- fact_quote
+- fact_sales_activity
+- fact_sales_quota

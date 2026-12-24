@@ -1,0 +1,6 @@
+models:
+- dim_feature
+- dim_product_user
+- fact_experiment_assignment
+- fact_user_event
+- fact_user_session

@@ -1,0 +1,6 @@
+models:
+- bridge_order_promotion
+- fact_abandoned_cart
+- fact_order
+- fact_order_return
+- fact_shipment

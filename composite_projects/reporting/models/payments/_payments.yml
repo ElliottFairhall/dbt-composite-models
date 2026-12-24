@@ -1,0 +1,150 @@
+version: 2
+
+models:
+
+  - name: dt_chargeback_summary
+    description: "Card disputes (chargebacks) by the day opened, reason, status and currency: how many, their value, how many were won and how long they took. Grain: one row per open_date_key, dispute_reason_code, dispute_status, currency_code. Dynamic table in the reporting project; reads dim_date, fact_payment_dispute, fact_payment_transaction."
+    columns:
+      - name: open_date_key
+        description: "Open date key."
+      - name: open_date
+        description: "Open date."
+      - name: dispute_reason_code
+        description: "Reason code (e.g., 10.4)"
+      - name: dispute_status
+        description: "Status (Open, Won, Lost, Under Review)"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: dispute_count
+        description: "Number of rows with dispute key."
+      - name: total_dispute_amount
+        description: "Total dispute amount."
+      - name: won_count
+        description: "Total 1 when None is 'won', otherwise 0."
+      - name: win_rate
+        description: "0 when number of rows with dispute key is 0 and not (total 1 when None is 'won', otherwise 0 is empty), otherwise total 1 when None is 'won', otherwise 0 divided by number of rows with dispute key."
+      - name: avg_days_to_resolve
+        description: "Average number of days from open date to close date, or today's date when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_payment_gateway_daily
+    description: "Payment transactions by day, gateway, type, status and currency: count, value and processing fees. Grain: one row per date_key, payment_gateway, transaction_type, status, currency_code. Dynamic table in the reporting project; reads dim_date, fact_payment_transaction."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: full_date
+        description: "The calendar date the row describes."
+      - name: payment_gateway
+        description: "Payment processor or gateway"
+      - name: transaction_type
+        description: "Transaction type (Authorisation, Sale, Capture, Refund, Void)"
+      - name: status
+        description: "Transaction status (Success, Pending, Failed, Declined, Voided, Refunded)"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: transaction_count
+        description: "Number of rows with payment transaction key."
+      - name: total_transaction_amount
+        description: "Total transaction amount."
+      - name: total_processing_fees
+        description: "Total total fees."
+      - name: avg_processing_fee
+        description: "Average total fees."
+      - name: effective_fee_rate
+        description: "Total total fees divided by total transaction amount (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_payment_gateway_metrics
+    description: "Payment gateway health by day and currency: attempts, successes, volume, refunds, authorisation rate, fees and disputes. Grain: one row per report_date, payment_gateway, currency_code. Dynamic table in the reporting project; reads dim_date, fact_payment_transaction, fact_payment_dispute."
+    columns:
+      - name: report_date
+        description: "Report date, or report date when empty."
+      - name: payment_gateway
+        description: "Payment gateway, or payment gateway when empty."
+      - name: currency_code
+        description: "Currency code, or currency code when empty."
+      - name: total_attempts
+        description: "0 when total attempts is empty, otherwise total attempts."
+      - name: successful_transactions
+        description: "0 when successful transactions is empty, otherwise successful transactions."
+      - name: payment_count
+        description: "0 when payment count is empty, otherwise payment count."
+      - name: total_volume
+        description: "0 when total volume is empty, otherwise total volume."
+      - name: refund_volume
+        description: "0 when refund volume is empty, otherwise refund volume."
+      - name: auth_rate
+        description: "0 when total attempts is 0 and not (successful transactions is empty), otherwise successful transactions divided by total attempts."
+      - name: total_fees
+        description: "0 when total fees is empty, otherwise total fees."
+      - name: effective_fee_rate
+        description: "0 when total volume is 0 and not (total fees is empty), otherwise total fees divided by total volume."
+      - name: dispute_count
+        description: "0 when dispute count is empty, otherwise dispute count."
+      - name: dispute_rate
+        description: "0 when payment count is 0 and not (0 when dispute count is empty, otherwise dispute count is empty), otherwise 0 when dispute count is empty, otherwise dispute count divided by payment count."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_revenue_daily
+    description: "Payments by day, status, method and currency: how many, total revenue and average value, with refunds kept separate. Grain: one row per date_key, payment_status, payment_method_code, currency_code, is_refund. Dynamic table in the reporting project; reads dim_date, fact_payment."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: full_date
+        description: "The calendar date the row describes."
+      - name: payment_status
+        description: "Status (Authorized, Captured, Settled, Voided, Refunded)"
+      - name: payment_method_code
+        description: "Payment method code (Cash, Credit, Gift Card, etc.)"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: is_refund
+        description: "True when record represents a refund"
+      - name: payment_count
+        description: "Number of rows with payment key."
+      - name: total_revenue
+        description: "Total payment amount."
+      - name: avg_payment_value
+        description: "Average payment amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_payout_reconciliation
+    description: "Each gateway payout checked against the transactions inside it and against the bank, with the differences. Grain: one row per payout_id. Dynamic table in the reporting project; reads fact_payment_transaction, fact_payout, fact_bank_transaction, dim_currency."
+    columns:
+      - name: payout_id
+        description: "Business identifier; part of the key of the payout."
+      - name: payout_date
+        description: "Payout date."
+      - name: payment_gateway
+        description: "Payment processor or gateway"
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: gross_amount
+        description: "Gross amount."
+      - name: fee_amount
+        description: "Fee amount."
+      - name: refund_amount
+        description: "Refund amount."
+      - name: net_amount
+        description: "Net amount after fees"
+      - name: transaction_count
+        description: "Transaction count."
+      - name: transaction_net_amount
+        description: "Transaction net amount."
+      - name: difference_to_transactions
+        description: "Net amount less transaction net amount."
+      - name: bank_amount
+        description: "Transaction amount."
+      - name: difference_to_bank
+        description: "Net amount less transaction amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

@@ -1,0 +1,751 @@
+version: 2
+
+models:
+
+  - name: dim_campaign__marketing
+    description: "The campaign dimension as the marketing reports see it: one row per campaign with its type, budget, targets and tracking codes. Grain: one row per campaign_key. View in the reporting project; reads dim_campaign."
+    columns:
+      - name: campaign_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: campaign_id
+        description: "Unique business identifier for campaign"
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_description
+        description: "Detailed campaign description"
+      - name: campaign_type
+        description: "Type (Brand Awareness, Lead Generation, Conversion, Retention, Engagement)"
+      - name: campaign_category
+        description: "Category (Social Media, Search, Display, Email, Content, Events)"
+      - name: campaign_objective
+        description: "Primary objective (Traffic, Leads, Sales, App Installs, Video Views)"
+      - name: start_date
+        description: "Campaign start date"
+      - name: end_date
+        description: "Campaign end date"
+      - name: is_active
+        description: "True if campaign is currently active"
+      - name: is_evergreen
+        description: "True if ongoing/evergreen campaign"
+      - name: total_budget
+        description: "Total campaign budget"
+      - name: budget_currency
+        description: "Budget currency code"
+      - name: target_impressions
+        description: "Target impression goal"
+      - name: target_clicks
+        description: "Target click goal"
+      - name: target_conversions
+        description: "Target conversion goal"
+      - name: target_revenue
+        description: "Target revenue goal"
+      - name: utm_campaign
+        description: "UTM campaign parameter value"
+      - name: utm_source
+        description: "UTM source parameter"
+      - name: utm_medium
+        description: "UTM medium parameter"
+      - name: tracking_code
+        description: "Campaign tracking code"
+      - name: target_audience
+        description: "Target audience description"
+      - name: target_geography
+        description: "JSON array of target countries/regions"
+      - name: target_age_range
+        description: "Target age range"
+      - name: owner_employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (campaign manager) Text hash in the composite models; -1 when unknown."
+      - name: department
+        description: "Responsible department"
+      - name: business_unit
+        description: "Business unit"
+      - name: primary_platform
+        description: "Primary platform (Facebook, Google, LinkedIn, Email, Multi-Channel)"
+      - name: platforms
+        description: "JSON array of all platforms used"
+      - name: is_high_priority
+        description: "High priority campaign flag"
+      - name: campaign_tags
+        description: "JSON array of campaign tags"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: is_current
+        description: "True when current row"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Primary source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_campaign_engagement_daily
+    description: "Daily engagement of each campaign: messages sent, delivered, opened, clicked and converted, cost, and the rates. Grain: one row per date_key, campaign_key. Dynamic table in the reporting project; reads dim_date, fact_campaign_performance, dim_campaign."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: event_date
+        description: "Full date."
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_type
+        description: "Campaign type (e.g., Retention, Acquisition)"
+      - name: primary_platform
+        description: "Primary platform (Facebook, Google, LinkedIn, Email, Multi-Channel)"
+      - name: campaign_objective
+        description: "Primary objective (Traffic, Leads, Sales, App Installs, Video Views)"
+      - name: sent_count
+        description: "Total sent count."
+      - name: delivered_count
+        description: "Total delivered count."
+      - name: open_count
+        description: "Total opened count."
+      - name: click_count
+        description: "Total clicked count."
+      - name: conversion_count
+        description: "Total converted count."
+      - name: bounce_count
+        description: "Total bounced count."
+      - name: unsubscribe_count
+        description: "Total unsubscribed count."
+      - name: conversion_value
+        description: "Total conversion value."
+      - name: cost_amount
+        description: "Total cost amount."
+      - name: open_rate
+        description: "Total opened count divided by total delivered count (empty when that is zero) when total delivered count is above 0, otherwise empty."
+      - name: click_through_rate
+        description: "Total clicked count divided by total opened count (empty when that is zero) when total opened count is above 0, otherwise empty."
+      - name: conversion_rate
+        description: "Total converted count divided by total clicked count (empty when that is zero) when total clicked count is above 0, otherwise empty."
+      - name: cost_per_revenue_dollar
+        description: "Total cost amount divided by total conversion value (empty when that is zero) when total conversion value is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_channel_spend_revenue
+    description: "Marketing by day, channel and programme: messages, opens, clicks, conversions, spend, attributed value, touchpoints and order revenue. Grain: one row per date_key, channel_name, campaign_program. Dynamic table in the reporting project; reads dim_date, fact_campaign_performance, dim_campaign, fact_customer_touchpoint, fact_order."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: metric_date
+        description: "Full date."
+      - name: channel_name
+        description: "Channel name."
+      - name: campaign_program
+        description: "Campaign program."
+      - name: messages_sent
+        description: "Total messages sent."
+      - name: messages_delivered
+        description: "Total messages delivered."
+      - name: opens
+        description: "Total opens."
+      - name: clicks
+        description: "Total clicks."
+      - name: conversions
+        description: "Total conversions."
+      - name: channel_spend
+        description: "Total channel spend."
+      - name: attributed_conversion_value
+        description: "Total attributed conversion value."
+      - name: touchpoint_count
+        description: "Total touchpoint count."
+      - name: unique_customers_touched
+        description: "Total unique customers touched."
+      - name: touch_attributed_revenue
+        description: "Total touch attributed revenue."
+      - name: order_channel_revenue
+        description: "Total order channel revenue."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_customer_marketing_360
+    description: "One row per customer with profile, consent, value, order history and campaign engagement, for targeting and segmentation. Grain: one row per customer_key. Dynamic table in the reporting project; reads dim_date, dim_channel, fact_order, dim_customer, fact_campaign_performance, dim_campaign, bridge_order_promotion, dim_membership, fact_membership_activity, fact_customer_interaction."
+    columns:
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: first_name
+        description: "Customer first name"
+      - name: last_name
+        description: "Customer last name"
+      - name: customer_status
+        description: "Customer status (Active, Inactive, Suspended, Closed) - Type 2"
+      - name: lifecycle_stage
+        description: "Journey stage (Prospect, New, Active, At-Risk, Churned) - Type 2"
+      - name: customer_segment
+        description: "Marketing segment (Type 2)"
+      - name: rfm_segment
+        description: "RFM segment label"
+      - name: recency_days
+        description: "Days since last purchase"
+      - name: frequency_score
+        description: "RFM frequency score (1-10)"
+      - name: monetary_score
+        description: "RFM monetary score (1-10)"
+      - name: total_lifetime_value
+        description: "Total revenue across all time for customer"
+      - name: preferred_language
+        description: "Preferred language (ISO 639-1)"
+      - name: preferred_contact_method
+        description: "Preferred communication channel"
+      - name: time_zone
+        description: "IANA time zone"
+      - name: email_opt_in
+        description: "Consent flag for email marketing (Type 1)"
+      - name: sms_opt_in
+        description: "Consent flag for SMS marketing (Type 1)"
+      - name: phone_opt_in
+        description: "Consent flag for phone marketing (Type 1)"
+      - name: push_notification_opt_in
+        description: "Consent flag for push notifications (Type 1)"
+      - name: total_order_count
+        description: "Number of orders the customer has placed."
+      - name: total_order_amount
+        description: "Total order amount."
+      - name: total_order_margin
+        description: "Total order margin."
+      - name: total_order_units
+        description: "Total order units."
+      - name: total_order_discount
+        description: "Total order discount."
+      - name: total_order_tax
+        description: "Total order tax."
+      - name: last_order_timestamp
+        description: "Last order timestamp."
+      - name: first_order_timestamp
+        description: "First order timestamp."
+      - name: avg_order_value
+        description: "Total order amount divided by total order count (empty when that is zero) when total order count is above 0, otherwise empty."
+      - name: order_margin_pct
+        description: "Total order margin divided by total order amount (empty when that is zero) when total order amount is above 0, otherwise empty."
+      - name: days_since_last_order
+        description: "Number of days from None to today's date when not (last order timestamp is empty), otherwise empty."
+      - name: campaign_sent_count
+        description: "Campaign sent count."
+      - name: campaign_delivered_count
+        description: "Campaign delivered count."
+      - name: campaign_open_count
+        description: "Campaign open count."
+      - name: campaign_click_count
+        description: "Campaign click count."
+      - name: campaign_conversion_count
+        description: "Campaign conversion count."
+      - name: campaign_conversion_value
+        description: "Campaign conversion value."
+      - name: campaign_cost_amount
+        description: "Campaign cost amount."
+      - name: last_campaign_event_ts
+        description: "Last campaign event ts."
+      - name: campaign_open_rate
+        description: "Campaign open count divided by campaign delivered count (empty when that is zero) when campaign delivered count, or 0 when empty is above 0, otherwise empty."
+      - name: campaign_click_rate
+        description: "Campaign click count divided by campaign open count (empty when that is zero) when campaign open count, or 0 when empty is above 0, otherwise empty."
+      - name: campaign_conversion_rate
+        description: "Campaign conversion count divided by campaign click count (empty when that is zero) when campaign click count, or 0 when empty is above 0, otherwise empty."
+      - name: campaign_roas
+        description: "Campaign conversion value divided by campaign cost amount (empty when that is zero) when campaign cost amount, or 0 when empty is above 0, otherwise empty."
+      - name: last_campaign_key
+        description: "Last campaign key."
+      - name: last_campaign_name
+        description: "Last campaign name."
+      - name: last_campaign_type
+        description: "Last campaign type."
+      - name: last_campaign_channel
+        description: "Last campaign channel."
+      - name: promotion_application_count
+        description: "Promotion application count."
+      - name: distinct_promotions_used
+        description: "Distinct promotions used."
+      - name: promotion_discount_total
+        description: "Promotion discount total."
+      - name: promotion_points_redeemed
+        description: "Promotion points redeemed."
+      - name: promotion_gross_sales
+        description: "Promotion gross sales."
+      - name: promotion_net_sales
+        description: "Promotion net sales."
+      - name: promotion_discount_pct
+        description: "Promotion discount total divided by promotion gross sales (empty when that is zero) when promotion gross sales, or 0 when empty is above 0, otherwise empty."
+      - name: current_membership_program
+        description: "Current membership program."
+      - name: current_membership_tier
+        description: "Current membership tier."
+      - name: current_membership_status
+        description: "Current membership status."
+      - name: membership_points_balance
+        description: "Membership points balance."
+      - name: membership_auto_renew
+        description: "Membership auto renew."
+      - name: membership_is_paid
+        description: "Membership is paid."
+      - name: membership_last_activity_date
+        description: "Membership last activity date."
+      - name: membership_lifetime_value
+        description: "Membership lifetime value."
+      - name: lifetime_points_earned
+        description: "Lifetime points earned."
+      - name: lifetime_points_redeemed
+        description: "Lifetime points redeemed."
+      - name: points_earned_12m
+        description: "Points earned 12m."
+      - name: points_redeemed_12m
+        description: "Points redeemed 12m."
+      - name: tier_changes_12m
+        description: "Tier changes 12m."
+      - name: qualifying_spend_12m
+        description: "Qualifying spend 12m."
+      - name: total_interactions
+        description: "Total interactions."
+      - name: digital_interactions
+        description: "Digital interactions."
+      - name: social_interactions
+        description: "Social interactions."
+      - name: email_interactions
+        description: "Email interactions."
+      - name: chat_interactions
+        description: "Chat interactions."
+      - name: voice_interactions
+        description: "Voice interactions."
+      - name: last_social_interaction_ts
+        description: "Last social interaction ts."
+      - name: last_interaction_ts
+        description: "Last interaction ts."
+      - name: avg_interaction_satisfaction
+        description: "Average interaction satisfaction."
+      - name: preferred_channel_group
+        description: "Preferred channel group."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_promotion_performance
+    description: "Promotion performance by day, promotion, location and sales channel: orders, units, sales, discounts and margin. Grain: one row per date_key, promotion_key, location_key, order_channel. Dynamic table in the reporting project; reads dim_date, dim_promotion, fact_order, bridge_order_promotion, dim_location."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: order_date
+        description: "Full date."
+      - name: promotion_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: promotion_name
+        description: "Promotion display name"
+      - name: promotion_type
+        description: "Type (Coupon, BOGO, Bundle, Loyalty, Seasonal)"
+      - name: promotion_category
+        description: "Category for reporting (Acquisition, Retention, Winback)"
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: order_channel
+        description: "Ordering channel (In-store, Mobile App, Website, Phone, Kiosk, Third-party)"
+      - name: orders_with_promo
+        description: "Number of distinct order ID."
+      - name: promo_line_count
+        description: "Number of rows."
+      - name: promo_units
+        description: "Total quantity."
+      - name: gross_sales_with_promo
+        description: "Total quantity multiplied by unit price."
+      - name: discount_amount
+        description: "Total discount amount multiplied by fx rate."
+      - name: loyalty_points_applied
+        description: "Total loyalty points applied."
+      - name: net_sales_after_discount
+        description: "Total quantity multiplied by unit price less discount amount multiplied by fx rate."
+      - name: promo_cogs
+        description: "Total line cost amount."
+      - name: promo_gross_profit
+        description: "Total quantity multiplied by unit price less discount amount multiplied by fx rate less line cost amount."
+      - name: discount_rate
+        description: "Total discount amount multiplied by fx rate divided by total quantity multiplied by unit price (empty when that is zero) when total quantity multiplied by unit price is above 0, otherwise empty."
+      - name: promo_roi
+        description: "Total quantity multiplied by unit price less discount amount multiplied by fx rate less line cost amount divided by total discount amount multiplied by fx rate (empty when that is zero) when total discount amount multiplied by fx rate is not 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_customer_marketing_mart
+    description: "The customer marketing report prepared as a mart: profile, consent, and order and campaign history. Grain: one row per customer_key. View in the reporting project; reads dt_customer_marketing_360."
+    columns:
+      - name: customer_key
+        description: "Customer key."
+      - name: customer_id
+        description: "Customer ID."
+      - name: first_name
+        description: "First name."
+      - name: last_name
+        description: "Last name."
+      - name: customer_status
+        description: "Customer status."
+      - name: lifecycle_stage
+        description: "Lifecycle stage."
+      - name: customer_segment
+        description: "Customer segment."
+      - name: rfm_segment
+        description: "Rfm segment."
+      - name: preferred_language
+        description: "Preferred language."
+      - name: preferred_contact_method
+        description: "Preferred contact method."
+      - name: time_zone
+        description: "Time zone."
+      - name: email_opt_in
+        description: "Email opt in."
+      - name: sms_opt_in
+        description: "Sms opt in."
+      - name: phone_opt_in
+        description: "Phone opt in."
+      - name: push_notification_opt_in
+        description: "Push notification opt in."
+      - name: total_order_count
+        description: "Total order count."
+      - name: total_order_amount
+        description: "Total order amount."
+      - name: total_order_margin
+        description: "Total order margin."
+      - name: avg_order_value
+        description: "Average order value."
+      - name: days_since_last_order
+        description: "Days since last order."
+      - name: campaign_sent_count
+        description: "Campaign sent count."
+      - name: campaign_open_rate
+        description: "Campaign open rate."
+      - name: campaign_click_rate
+        description: "Campaign click rate."
+      - name: campaign_conversion_rate
+        description: "Campaign conversion rate."
+      - name: campaign_roas
+        description: "Campaign roas."
+      - name: promotion_application_count
+        description: "Promotion application count."
+      - name: promotion_discount_total
+        description: "Promotion discount total."
+      - name: promotion_net_sales
+        description: "Promotion net sales."
+      - name: current_membership_program
+        description: "Current membership program."
+      - name: current_membership_tier
+        description: "Current membership tier."
+      - name: membership_points_balance
+        description: "Membership points balance."
+      - name: membership_auto_renew
+        description: "Membership auto renew."
+      - name: membership_lifetime_value
+        description: "Membership lifetime value."
+      - name: lifetime_points_earned
+        description: "Lifetime points earned."
+      - name: lifetime_points_redeemed
+        description: "Lifetime points redeemed."
+      - name: points_earned_12m
+        description: "Points earned 12m."
+      - name: points_redeemed_12m
+        description: "Points redeemed 12m."
+      - name: tier_changes_12m
+        description: "Tier changes 12m."
+      - name: qualifying_spend_12m
+        description: "Qualifying spend 12m."
+      - name: total_interactions
+        description: "Total interactions."
+      - name: digital_interactions
+        description: "Digital interactions."
+      - name: social_interactions
+        description: "Social interactions."
+      - name: email_interactions
+        description: "Email interactions."
+      - name: voice_interactions
+        description: "Voice interactions."
+      - name: avg_interaction_satisfaction
+        description: "Average interaction satisfaction."
+      - name: preferred_channel_group
+        description: "Preferred channel group."
+      - name: campaign_engagement_tier
+        description: "'Highly Engaged' when the campaign open rate is 50% or more, 'Engaged' when it is 20% or more, otherwise 'Low Engagement'."
+      - name: recency_bucket
+        description: "Days since the last order: 'Active' up to 30, 'Warm' up to 90, 'Cooling' up to 180, otherwise 'Dormant'. A customer who has never ordered is 'Dormant'."
+      - name: snapshot_timestamp
+        description: "The time the report was last refreshed."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_marketing_channel_scorecard
+    description: "Weekly marketing scorecard by channel and programme: messages, clicks, conversions, spend and attributed value, with click-through, conversion and return rates, and the unique customers reached in the week. Grain: one row per week_start_date, channel_name, campaign_program. View in the reporting project; reads dim_date, fact_customer_touchpoint, fact_campaign_performance, dim_campaign, dt_channel_spend_revenue."
+    columns:
+      - name: unique_customers_touched
+        description: "Unique customers touched."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_customer_campaigns
+    description: "Staging view of campaign events by customer, for the customer marketing report. Not for direct reporting. Grain: one row per customer, campaign and event time. View in the reporting project; reads fact_campaign_performance, dim_campaign."
+    columns:
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+      - name: event_timestamp
+        description: "Event timestamp"
+      - name: sent_count
+        description: "Messages sent count (0/1 per row)"
+      - name: delivered_count
+        description: "Messages delivered count"
+      - name: opened_count
+        description: "Opens count"
+      - name: clicked_count
+        description: "Clicks count"
+      - name: converted_count
+        description: "Conversions count"
+      - name: conversion_value
+        description: "Revenue from conversion (attributed)"
+      - name: cost_amount
+        description: "Allocated marketing cost"
+      - name: campaign_name
+        description: "Campaign display name"
+      - name: campaign_type
+        description: "Campaign type (e.g., Retention, Acquisition)"
+      - name: campaign_channel
+        description: "Primary platform."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_customer_interactions
+    description: "Staging view of customer interactions with their channel, for the customer marketing report. Not for direct reporting. Grain: one row per customer interaction. View in the reporting project; reads dim_channel, fact_customer_interaction."
+    columns:
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: interaction_key
+        description: "Surrogate key for customer interaction Text hash in the composite models; -1 when unknown."
+      - name: date_key
+        description: "Date surrogate key"
+      - name: channel_key
+        description: "Surrogate key for channel Text hash in the composite models; -1 when unknown."
+      - name: channel_name
+        description: "Channel display name"
+      - name: channel_group
+        description: "Grouping (On-Premise, Off-Premise, Digital)"
+      - name: interaction_type
+        description: "Type (Website Visit, Support Ticket, Chat, Call, Social)"
+      - name: event_count
+        description: "Count of events aggregated in this record"
+      - name: satisfaction_score
+        description: "CSAT / NPS like score (1-10)"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: is_digital
+        description: "1 when channel group is 'Digital', otherwise 0."
+      - name: is_social
+        description: "1 when CH.CHANNEL_NAME ILIKE 'Social%' or I.INTERACTION_TYPE ILIKE 'Social%', otherwise 0."
+      - name: is_email
+        description: "1 when CH.CHANNEL_NAME ILIKE '%Email%' or I.INTERACTION_TYPE ILIKE '%Email%', otherwise 0."
+      - name: is_chat
+        description: "1 when CH.CHANNEL_NAME ILIKE '%Chat%' or I.INTERACTION_TYPE ILIKE '%Chat%', otherwise 0."
+      - name: is_voice
+        description: "1 when CH.CHANNEL_NAME ILIKE '%Call%' or CH.CHANNEL_NAME ILIKE '%Voice%' or I.INTERACTION_TYPE ILIKE '%Call%' or I.INTERACTION_TYPE ILIKE '%Voice%', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_customer_membership
+    description: "Staging view that joins each customer's membership with its loyalty activity, for the customer marketing report. Not for direct reporting. Grain: one row per customer membership and activity day. View in the reporting project; reads dim_date, vw_stg_membership_status, vw_stg_loyalty_activity."
+    columns:
+      - name: customer_key
+        description: "Customer key."
+      - name: program_name
+        description: "Program name."
+      - name: membership_tier
+        description: "Membership tier."
+      - name: membership_status
+        description: "Membership status."
+      - name: points_balance
+        description: "Points balance."
+      - name: auto_renew
+        description: "Auto renew."
+      - name: is_paid_membership
+        description: "Is paid membership."
+      - name: last_activity_date
+        description: "Last activity date."
+      - name: member_lifetime_value
+        description: "Member lifetime value."
+      - name: points_earned
+        description: "Points earned."
+      - name: points_redeemed
+        description: "Points redeemed."
+      - name: qualifying_spend_amount
+        description: "Qualifying spend amount."
+      - name: tier_name_before
+        description: "Tier name before."
+      - name: tier_name_after
+        description: "Tier name after."
+      - name: activity_date
+        description: "Full date."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_customer_orders
+    description: "Staging view of customer order lines with their promotion, for the customer marketing report. Not for direct reporting. Grain: one row per order line. View in the reporting project; reads vw_stg_orders."
+    columns:
+      - name: customer_key
+        description: "Customer key."
+      - name: order_id
+        description: "Order ID."
+      - name: order_line_key
+        description: "Order line key."
+      - name: order_timestamp
+        description: "Order timestamp."
+      - name: line_total_amount
+        description: "Line total amount."
+      - name: line_cost_amount
+        description: "Line cost amount."
+      - name: line_profit_amount
+        description: "Line profit amount."
+      - name: quantity
+        description: "Quantity."
+      - name: line_discount_amount
+        description: "Line discount amount."
+      - name: line_tax_amount
+        description: "Line tax amount."
+      - name: promotion_key
+        description: "Promotion key."
+      - name: order_promotion_key
+        description: "Order promotion key."
+      - name: promo_discount_amount
+        description: "Promo discount amount."
+      - name: promo_points_applied
+        description: "Promo points applied."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_attribution_by_month
+    description: "Orders and revenue by month and currency, split into revenue attributed to a campaign and revenue that is not, set against advertising spend. Grain: one row per month_start, currency_code. View in the reporting project; reads vw_order_attribution, fact_ad_performance_daily__marketing."
+    columns:
+      - name: month_start
+        description: "Month start, or month start when empty."
+      - name: currency_code
+        description: "Currency code, or currency code when empty."
+      - name: orders
+        description: "Orders, or 0 when empty."
+      - name: revenue
+        description: "Revenue, or 0 when empty."
+      - name: attributed_revenue
+        description: "Attributed revenue, or 0 when empty."
+      - name: unattributed_revenue
+        description: "Revenue, or 0 when empty less attributed revenue, or 0 when empty."
+      - name: ad_spend
+        description: "Ad spend, or 0 when empty."
+      - name: impressions
+        description: "Impressions, or 0 when empty."
+      - name: ad_clicks
+        description: "Ad clicks, or 0 when empty."
+      - name: spend_comparison_basis
+        description: "'estimate'."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_order_attribution
+    description: "Each order with the campaign it is attributed to (the last click inside the attribution window), how the click was linked to the customer, and the first click. Grain: one row per order_id. View in the reporting project; reads fact_order, vw_session_customer, fact_attribution_touchpoint."
+    columns:
+      - name: order_id
+        description: "Order header identifier"
+      - name: ordered_at
+        description: "Ordered at."
+      - name: currency_code
+        description: "ISO 4217 code of the currency the line amounts are in."
+      - name: revenue
+        description: "Revenue."
+      - name: unified_customer_id
+        description: "Unified customer ID."
+      - name: attribution_status
+        description: "'campaign_click' when the order has a last campaign click inside the attribution window; 'no_known_customer' when the order cannot be tied to a unified customer; otherwise 'no_click_in_window'."
+      - name: campaign_id
+        description: "Marketing campaign credited with the order (matches campaign_id in the campaign feed)."
+      - name: last_clicked_at
+        description: "Clicked at."
+      - name: link_method
+        description: "Link method."
+      - name: first_campaign_id
+        description: "Campaign ID."
+      - name: first_clicked_at
+        description: "Clicked at."
+      - name: clicks_in_window
+        description: "Clicks, or 0 when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_session_customer
+    description: "Web sessions linked to the customer who made them, and how the link was made. Used by the attribution reports. Grain: one row per session_id. View in the reporting project; reads fact_web_session, fact_web_event, dim_device."
+    columns:
+      - name: session_id
+        description: "Session identifier (anonymous user ID plus session number)"
+      - name: web_property_id
+        description: "Web property ID"
+      - name: user_pseudo_id
+        description: "Anonymous user identifier (cookie-based)"
+      - name: session_start_timestamp
+        description: "Session start timestamp"
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: unified_customer_id
+        description: "Unified customer ID, or unified customer ID when not (session ID is empty) and device ID is empty, otherwise empty when empty."
+      - name: link_method
+        description: "How the web session was tied to a customer: 'signed_in' when the session itself carries the customer; 'same_browser_with_consent' when the session has consent, its browser has only ever signed in as one customer and the device is not shared; otherwise 'not_linked'."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_organic_performance_monthly
+    description: "Unpaid social and search performance by month, channel type and platform: impressions, clicks and engagements. Grain: one row per month_start_date, organic_channel_type, platform. Dynamic table in the reporting project; reads fact_organic_performance."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of performance date."
+      - name: organic_channel_type
+        description: "Organic channel type."
+      - name: platform
+        description: "Platform."
+      - name: impressions
+        description: "Total impressions."
+      - name: clicks
+        description: "Total clicks."
+      - name: engagements
+        description: "Total engagements."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_event_attendance
+    description: "Event registrations and attendance by month, event and format. Grain: one row per month_start_date, event_name, event_format. Dynamic table in the reporting project; reads fact_event_registration."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of event date."
+      - name: event_name
+        description: "Event name."
+      - name: event_format
+        description: "Event format."
+      - name: registered_count
+        description: "Number of rows."
+      - name: attended_count
+        description: "Total 1 when F.HAS_ATTENDED, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

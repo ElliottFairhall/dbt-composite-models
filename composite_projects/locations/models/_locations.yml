@@ -1,0 +1,167 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_location_target
+    description: "Targets and goals for each location and metric, enabling variance analysis against actuals. dbt composite model: Fact; key location_target_key is a hash of the grain (location_id, date_key, target_type, effective_start_date); feed INTEGRATED_DB.LOCATIONS.stg_fact_location_target."
+    config:
+      meta:
+        dq:
+          key: location_target_key
+          required: [location_target_key, location_id, date_key, target_type, effective_start_date]
+          ordered:
+          - [effective_start_date, effective_end_date]
+          freshness: {column: load_timestamp}
+          dup_feed: [locations, stg_fact_location_target]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "effective_start_date <= effective_end_date"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: location_target_key
+        description: "Surrogate key for target record Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: location_id
+        description: "Business identifier; part of the key of the location target."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "Date surrogate key representing target period start"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: target_type
+        description: "Target type (Sales, Labour Hours, COGS, NPS)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: target_subtype
+        description: "Subtype (Daily, Weekly, Monthly)"
+      - name: target_value
+        description: "Target metric value"
+      - name: target_currency_code
+        description: "Currency for monetary targets"
+      - name: threshold_lower
+        description: "Lower acceptable threshold"
+      - name: threshold_upper
+        description: "Upper acceptable threshold"
+      - name: target_source
+        description: "Source system or planning tool"
+      - name: effective_start_date
+        description: "Date target becomes effective"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_end_date
+        description: "Date target expires (NULL open ended)"
+      - name: created_by
+        description: "Creating user/process"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_weather
+    description: "Fine-grained weather fact table for correlating demand and staffing decisions to weather conditions. dbt composite model: Fact; key weather_fact_key is a hash of the grain (weather_date, location_id, date_key, time_key); feed INTEGRATED_DB.LOCATIONS.stg_fact_weather."
+    config:
+      meta:
+        dq:
+          key: weather_fact_key
+          required: [weather_fact_key, weather_date, location_id, date_key, time_key]
+          freshness: {column: load_timestamp}
+          dup_feed: [locations, stg_fact_weather]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: weather_fact_key
+        description: "Surrogate key for weather measurement Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: weather_key
+        description: "FK to DIM_WEATHER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_weather')", field: weather_key}
+      - name: location_key
+        description: "FK to DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: weather_date
+        description: "Business identifier; part of the key of the weather."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to DIM_DATE"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to DIM_TIME"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier; part of the key of the weather."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: temperature_f
+        description: "Observed temperature in Fahrenheit"
+      - name: precipitation_in
+        description: "Observed precipitation in inches"
+      - name: wind_speed_mph
+        description: "Wind speed in mph"
+      - name: weather_condition_code
+        description: "Condition code (Clear, Rain, Snow, Storm)"
+      - name: is_severe_alert
+        description: "Flag indicating severe weather alert during interval"
+      - name: alert_level
+        description: "Alert level (Watch, Warning, Advisory)"
+      - name: source_system
+        description: "Weather provider source system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

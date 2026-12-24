@@ -1,0 +1,151 @@
+version: 2
+
+models:
+
+  - name: dt_daily_location_sales
+    description: "Daily sales by location, order channel and product category: orders, units, gross sales, discounts, tax, cost of goods, gross profit and returns. Grain: one row per date_key, location_key, order_channel, category_level_1. Dynamic table in the reporting project; reads dim_date, dim_product, fact_order, dim_location."
+    columns:
+      - name: date_key
+        description: "Surrogate key in YYYYMMDD format"
+      - name: order_date
+        description: "Full date."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: location_region
+        description: "Region."
+      - name: order_channel
+        description: "Ordering channel (In-store, Mobile App, Website, Phone, Kiosk, Third-party)"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: order_count
+        description: "Number of distinct order ID."
+      - name: order_line_count
+        description: "Number of rows."
+      - name: units_sold
+        description: "Total quantity."
+      - name: gross_sales_amount
+        description: "Total sales amount."
+      - name: discount_amount
+        description: "Total line discount amount."
+      - name: tax_amount
+        description: "Total line tax amount."
+      - name: cogs_amount
+        description: "Total line cost amount."
+      - name: gross_profit_amount
+        description: "Total sales amount less line cost amount."
+      - name: avg_line_revenue
+        description: "Average None."
+      - name: returned_line_count
+        description: "Total 1 when FO.IS_RETURNED, otherwise 0."
+      - name: returned_line_revenue
+        description: "Total sales amount when FO.IS_RETURNED, otherwise 0."
+      - name: loyalty_points_earned
+        description: "Total loyalty points earned."
+      - name: loyalty_points_redeemed
+        description: "Total loyalty points redeemed."
+      - name: customized_line_count
+        description: "Total 1 when FO.HAS_MODIFICATIONS, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_fulfillment_performance
+    description: "Order fulfilment by week, status and carrier: orders, average hours to fulfil, the share fulfilled within 24 hours, and cancellations. Grain: one row per report_week, fulfillment_status, carrier. Dynamic table in the reporting project; reads fact_order."
+    columns:
+      - name: report_week
+        description: "First day of the week of order timestamp."
+      - name: fulfillment_status
+        description: "Unfulfilled, Partially Fulfilled, Fulfilled or Restocked."
+      - name: carrier
+        description: "Carrier name."
+      - name: total_orders
+        description: "Number of distinct order ID."
+      - name: avg_hours_to_fulfill
+        description: "Average number of hours from order timestamp to fulfilled timestamp."
+      - name: fulfilled_within_24h_rate
+        description: "0 when number of distinct order ID is 0 and not (number of distinct order ID when number of hours from order timestamp to fulfilled timestamp is 24 or below, otherwise empty is empty), otherwise number of distinct order ID when number of hours from order timestamp to fulfilled timestamp is 24 or below, otherwise empty divided by number of distinct order ID."
+      - name: cancelled_orders
+        description: "Number of distinct order ID when order status is 'Cancelled', otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_daypart_scorecard
+    description: "Sales by time of day (daypart), location and product category: units, sales, discounts, cost, profit and margin, loyalty points and returns. Grain: one row per order_date, region, market, location_name, daypart, category_level_1, category_level_2. View in the reporting project; reads dim_date, dim_product, dim_time, fact_order, dim_location."
+    columns:
+      - name: order_date
+        description: "Full date."
+      - name: region
+        description: "Geographic region"
+      - name: market
+        description: "Market/DMA"
+      - name: location_name
+        description: "Location name"
+      - name: daypart
+        description: "Operational daypart (Breakfast, Lunch, Dinner, Late Night)"
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: category_level_2
+        description: "Second level of the product hierarchy, for example a category."
+      - name: units_sold
+        description: "Total quantity."
+      - name: gross_sales_amount
+        description: "Total sales amount."
+      - name: discount_amount
+        description: "Total line discount amount."
+      - name: cogs_amount
+        description: "Total line cost amount."
+      - name: gross_profit_amount
+        description: "Total sales amount less line cost amount."
+      - name: margin_rate
+        description: "None when total sales amount is 0, otherwise total sales amount less line cost amount divided by total sales amount (empty when that is zero)."
+      - name: loyalty_points_earned
+        description: "Total loyalty points earned."
+      - name: loyalty_points_redeemed
+        description: "Total loyalty points redeemed."
+      - name: customized_line_count
+        description: "Total 1 when FO.HAS_MODIFICATIONS, otherwise 0."
+      - name: returned_revenue
+        description: "Total sales amount when FO.IS_RETURNED, otherwise 0."
+      - name: returned_line_count
+        description: "Total 1 when FO.IS_RETURNED, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_stg_orders
+    description: "Staging view of order lines with their promotions, used by the customer marketing reports. Not for direct reporting. Grain: one row per order line and promotion. View in the reporting project; reads fact_order, bridge_order_promotion."
+    columns:
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+      - name: order_id
+        description: "Order header identifier"
+      - name: order_line_key
+        description: "Surrogate primary key for order line Text hash in the composite models; -1 when unknown."
+      - name: order_timestamp
+        description: "Order placed timestamp"
+      - name: line_total_amount
+        description: "Computed line total: qty*price - discount + tax"
+      - name: line_cost_amount
+        description: "COGS for the line"
+      - name: line_profit_amount
+        description: "Gross profit for the line (line total - cost)"
+      - name: quantity
+        description: "Quantity ordered (may be fractional by weight)"
+      - name: line_discount_amount
+        description: "Discount applied to line item"
+      - name: line_tax_amount
+        description: "Tax applied to line item"
+      - name: promotion_key
+        description: "FK to MARKETING.DIM_PROMOTION.PROMOTION_KEY Text hash in the composite models; -1 when unknown."
+      - name: order_promotion_key
+        description: "Surrogate key for unique order/promotion application Text hash in the composite models; -1 when unknown."
+      - name: promo_discount_amount
+        description: "Discount amount multiplied by fx rate, or 0 when empty."
+      - name: promo_points_applied
+        description: "Loyalty points applied, or 0 when empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

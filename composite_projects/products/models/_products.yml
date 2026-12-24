@@ -1,0 +1,475 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: dim_budget
+    description: "Dimension table for defining budget scenarios and periods. dbt composite model: Type 1 dimension; key budget_key is a hash of the business key (budget_name, start_date); feed INTEGRATED_DB.PRODUCTS.stg_dim_budget."
+    config:
+      meta:
+        dq:
+          key: budget_key
+          required: [budget_key, budget_name, start_date]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [products, stg_dim_budget]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: budget_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: budget_key
+        description: "Surrogate primary key for budget scenario Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: budget_name
+        description: "Name of the budget scenario (e.g., 2024 Base, 2024 Stretch)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "budget_key <> '-1'"}
+      - name: start_date
+        description: "Budget period start date"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "budget_key <> '-1'"}
+      - name: end_date
+        description: "Budget period end date"
+      - name: status
+        description: "Budget status (Draft, Approved, Active, Archived)"
+      - name: created_by
+        description: "User who created the budget"
+      - name: created_timestamp
+        description: "Creation timestamp"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_product
+    description: "History of the product: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_product."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_product')}}}]
+  - name: dim_product
+    description: "Product/menu item dimension (SCD2) including hierarchy, pricing, nutrition, and availability. ENHANCED: Unified product catalog with e-commerce attributes for omnichannel management. Supports product variants, SEO, shipping, online/in-store availability, and cross-channel inventory. SCD2 tracks price changes, availability status, and attribute updates. dbt composite model: Type 2 dimension; key product_key is a hash of the business key (product_id); feed INTEGRATED_DB.PRODUCTS.stg_dim_product."
+    config:
+      meta:
+        dq:
+          key: product_key
+          required: [product_key, product_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: product_key}
+    columns:
+      - name: product_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: parent_product_key
+        description: "FK to parent product if this is a variant Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_durable_key}
+              config: {where: "parent_product_key <> '-1'"}
+      - name: product_durable_key
+        description: "The same for every version of one product."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes (price, status, availability, description)"
+      - name: load_timestamp
+        description: "Source load timestamp of this version (set by dbt)"
+      - name: product_id
+        description: "SKU/Product business identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "product_key <> '-1'"}
+      - name: product_name
+        description: "Product display name"
+      - name: product_description
+        description: "Detailed product description"
+      - name: product_type
+        description: "Type (Food, Beverage, Alcohol, Merchandise, Combo)"
+      - name: base_price
+        description: "Current base price"
+      - name: cost_of_goods
+        description: "COGS per unit"
+      - name: profit_margin_pct
+        description: "Profit margin percentage"
+      - name: price_tier
+        description: "Price positioning"
+      - name: is_active
+        description: "Currently available"
+      - name: is_seasonal
+        description: "Seasonal item flag"
+      - name: seasonal_start_month
+        description: "Seasonal start month (1-12)"
+      - name: seasonal_end_month
+        description: "Seasonal end month (1-12)"
+      - name: discontinued_date
+        description: "Discontinuation date"
+      - name: popularity_rank
+        description: "Popularity rank (lower is more popular)"
+      - name: is_signature_item
+        description: "Signature/featured item flag"
+      - name: is_new_item
+        description: "New menu item flag"
+      - name: launch_date
+        description: "Menu launch date"
+      - name: ecommerce_sku
+        description: "E-commerce SKU (may differ from in-store PRODUCT_ID)"
+      - name: barcode_upc
+        description: "UPC/EAN barcode"
+      - name: barcode_type
+        description: "Barcode type (UPC, EAN, ISBN, etc.)"
+      - name: weight_lbs
+        description: "Product weight in pounds"
+      - name: weight_grams
+        description: "Product weight in grams"
+      - name: package_length_inches
+        description: "Package length in inches"
+      - name: package_width_inches
+        description: "Package width in inches"
+      - name: package_height_inches
+        description: "Package height in inches"
+      - name: requires_shipping
+        description: "True if product requires shipping (false for digital products)"
+      - name: seo_title
+        description: "SEO-optimized title for search engines"
+      - name: seo_description
+        description: "SEO-optimized meta description"
+      - name: seo_url_handle
+        description: "URL-friendly product handle/slug"
+      - name: inventory_policy
+        description: "Inventory policy (Continue selling when out of stock, Deny)"
+      - name: inventory_tracked
+        description: "True if inventory is tracked for this product"
+      - name: inventory_quantity
+        description: "Current inventory quantity (point-in-time snapshot)"
+      - name: low_stock_threshold
+        description: "Alert threshold for low stock"
+      - name: is_taxable
+        description: "True if product is subject to sales tax"
+      - name: tax_code
+        description: "Tax code for compliance systems"
+      - name: hsn_code
+        description: "Harmonized System Nomenclature code for international shipping"
+      - name: country_of_origin
+        description: "ISO 3166-1 alpha-3 country code for origin"
+      - name: product_image_url
+        description: "Primary product image URL"
+      - name: product_image_urls
+        description: "JSON array of all product image URLs"
+      - name: product_video_url
+        description: "Product video URL"
+      - name: product_tags
+        description: "JSON array of product tags for filtering/search"
+      - name: has_variants
+        description: "True if product has multiple variants (size, colour, etc.)"
+      - name: variant_option_1_name
+        description: "First variant option name (e.g., Size, Colour)"
+      - name: variant_option_1_value
+        description: "First variant option value"
+      - name: variant_option_2_name
+        description: "Second variant option name"
+      - name: variant_option_2_value
+        description: "Second variant option value"
+      - name: variant_option_3_name
+        description: "Third variant option name"
+      - name: variant_option_3_value
+        description: "Third variant option value"
+      - name: is_available_online
+        description: "True if product is available for online purchase"
+      - name: is_available_in_store
+        description: "True if product is available for in-store purchase"
+      - name: online_only
+        description: "True if product is only sold online"
+      - name: in_store_only
+        description: "True if product is only sold in-store"
+      - name: online_price
+        description: "Online selling price"
+      - name: compare_at_price
+        description: "Original price (before discount) for display"
+      - name: total_units_sold_online
+        description: "Lifetime units sold online"
+      - name: total_revenue_online
+        description: "Lifetime revenue from online sales"
+      - name: online_conversion_rate_pct
+        description: "Online conversion rate (orders/views)"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: parent_product_id
+        description: "Business identifier of the product this one is a variant of; empty for a top-level product."
+      - name: category_level_1
+        description: "Top level of the product hierarchy, for example a department or division."
+      - name: category_level_2
+        description: "Second level of the product hierarchy, for example a category."
+      - name: category_level_3
+        description: "Third level of the product hierarchy, for example a subcategory."
+      - name: brand
+        description: "Brand the product is sold under."
+      - name: item_type
+        description: "Stock (held in inventory), Non-stock (bought for use, not held) or Service."
+      - name: unit_of_measure
+        description: "Unit quantities are counted in, for example EA, KG, L or HR."
+      - name: standard_cost
+        description: "Standard cost of one unit, in the reporting currency of the costing."
+      - name: attributes
+        description: "Client-specific fields with no standard column, as a JSON object of name and value pairs. Read them with attributes:field_name; promote a field to its own column once reports use it."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_budget_daily
+    description: "Fact table for daily budget targets by location and category. dbt composite model: Fact; key budget_daily_key is a hash of the grain (budget_name, budget_start_date, location_id, date_key, category); feed INTEGRATED_DB.PRODUCTS.stg_fact_budget_daily."
+    config:
+      meta:
+        dq:
+          key: budget_daily_key
+          required: [budget_daily_key, budget_name, budget_start_date, location_id, date_key, category]
+          freshness: {column: load_timestamp}
+          dup_feed: [products, stg_fact_budget_daily]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: budget_daily_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: budget_key
+        description: "FK to F_AND_B.DIM_BUDGET Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_budget'), field: budget_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: budget_name
+        description: "Business identifier; part of the key of the budget daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier; part of the key of the budget daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: category
+        description: "Budget category (e.g., Food Sales, Beverage Sales, Labour Cost)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: target_revenue
+        description: "Target revenue amount"
+      - name: target_cost
+        description: "Target cost amount"
+      - name: target_margin
+        description: "Target margin amount"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: budget_start_date
+        description: "Business identifier; part of the key of the budget daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_inventory
+    description: "Daily snapshot fact recording stock levels movements and status per product location. dbt composite model: Fact; key inventory_key is a hash of the grain (product_id, location_id, date_key); feed INTEGRATED_DB.PRODUCTS.stg_fact_inventory."
+    config:
+      meta:
+        dq:
+          key: inventory_key
+          required: [inventory_key, product_id, location_id, date_key]
+          non_negative: [reorder_quantity]
+          freshness: {column: load_timestamp}
+          dup_feed: [products, stg_fact_inventory]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: inventory_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_key}
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: product_id
+        description: "Business identifier; part of the key of the inventory."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: location_id
+        description: "Business identifier; part of the key of the inventory."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: snapshot_date
+        description: "Inventory snapshot date"
+      - name: beginning_inventory_qty
+        description: "Quantity at start of day"
+      - name: received_qty
+        description: "Quantity received during day"
+      - name: sold_qty
+        description: "Quantity sold during day"
+      - name: waste_qty
+        description: "Quantity wasted/spoiled"
+      - name: transferred_out_qty
+        description: "Quantity transferred out"
+      - name: transferred_in_qty
+        description: "Quantity transferred in"
+      - name: ending_inventory_qty
+        description: "Quantity at end of day"
+      - name: unit_cost
+        description: "Cost per unit"
+      - name: beginning_inventory_value
+        description: "Beginning inventory value"
+      - name: ending_inventory_value
+        description: "Ending inventory value"
+      - name: reorder_point
+        description: "Reorder threshold quantity"
+      - name: reorder_quantity
+        description: "Standard reorder quantity"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_below_reorder_point
+        description: "True if below reorder point"
+      - name: days_of_supply
+        description: "Estimated days of supply"
+      - name: stock_status
+        description: "Stock status (In Stock, Low Stock, Out of Stock, Overstock)"
+      - name: is_out_of_stock
+        description: "True if quantity is zero"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source inventory system"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_price
+    description: "One row per price of a product on a price list, with the dates it applies."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: price_key
+          required: [price_key, price_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [products, stg_fact_price]
+    columns:
+      - name: price_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_key}
+      - name: currency_key
+        description: "FK to REFERENCE_DATA.DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: valid_from_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: valid_to_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: valid_to_date
+        description: "Last day the price applies; empty while it is still in force."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: price_id
+        description: "Business identifier; part of the key of the price."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

@@ -1,0 +1,67 @@
+version: 2
+
+models:
+  - name: fact_emission
+    description: "One row per measured or estimated emission for a site and period."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: emission_key
+          required: [emission_key, emission_record_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [sustainability, stg_fact_emission]
+    columns:
+      - name: emission_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: location_key
+        description: "FK to DIM_LOCATION; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: legal_entity_key
+        description: "FK to DIM_LEGAL_ENTITY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: period_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: period_end_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: emissions_tco2e
+        description: "Tonnes of carbon dioxide equivalent."
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: emission_record_id
+        description: "Business identifier; part of the key of the emission."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: legal_entity_id
+        description: "Business identifier of the legal entity; used to find `legal_entity_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

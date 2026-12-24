@@ -1,0 +1,9 @@
+# Used by tools/dbt_pipeline.py and the CI workflows. dbt-bouncer is pinned because a new
+# release can add or change checks.
+dbt-core>=1.9,<2
+dbt-duckdb>=1.9,<2
+dbt-snowflake>=1.9,<2
+dbt-bouncer==4.11.0
+sqlfluff==4.6.0  # tools/lint_models.py
+sqlfluff-templater-dbt==4.6.0
+sqlglot>=25  # run_reporting_check.py translates the Snowflake reports for DuckDB

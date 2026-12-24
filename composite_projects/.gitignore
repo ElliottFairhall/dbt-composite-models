@@ -1,0 +1,5 @@
+# dbt writes these when a project is run from its folder
+*/target/
+*/logs/
+*/dbt_packages/
+*/.user.yml

@@ -1,0 +1,439 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_subscription_plan
+    description: "History of the subscription plan: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_subscription_plan."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_subscription_plan')}}}]
+  - name: dim_subscription_plan
+    description: "Subscription plan dimension (SCD2). Tracks changes to pricing and billing interval over time. dbt composite model: Type 2 dimension; key plan_key is a hash of the business key (plan_id); feed INTEGRATED_DB.SUBSCRIPTIONS.stg_dim_subscription_plan."
+    config:
+      meta:
+        dq:
+          key: plan_key
+          required: [plan_key, plan_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: plan_key}
+    columns:
+      - name: plan_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: plan_durable_key
+        description: "The same for every version of one plan."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff of tracked attributes: PLAN_NAME, BILLING_INTERVAL, AMOUNT, IS_ACTIVE"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: plan_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "plan_key <> '-1'"}
+      - name: plan_name
+        description: "Human-readable plan name"
+      - name: billing_interval
+        description: "Billing frequency: month | year | week"
+      - name: amount
+        description: "Recurring billing amount"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: trial_days
+        description: "Free trial length in days (0 = no trial)"
+      - name: is_active
+        description: "Whether plan is available for new subscriptions"
+      - name: record_created_at
+        description: "Record creation timestamp in source platform"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: billing_interval_count
+        description: "Number of billing intervals between charges, for example 3 with a monthly interval means every three months."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_subscription
+    description: "History of the subscription: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_subscription."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_subscription')}}}]
+  - name: dim_subscription
+    description: "Subscription dimension (SCD2). Each version captures a change in status, plan, or MRR. IS_CURRENT = TRUE gives the current subscription state. dbt composite model: Type 2 dimension; key subscription_key is a hash of the business key (subscription_id); feed INTEGRATED_DB.SUBSCRIPTIONS.stg_dim_subscription."
+    config:
+      meta:
+        dq:
+          key: subscription_key
+          required: [subscription_key, subscription_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: subscription_key}
+    columns:
+      - name: subscription_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: plan_key
+        description: "FK to SUBSCRIPTIONS.DIM_SUBSCRIPTION_PLAN (current plan at time of SCD2 version) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_subscription_plan'), field: plan_key}
+      - name: subscription_durable_key
+        description: "The same for every version of one subscription."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Current version flag"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff of tracked attributes: STATUS, PLAN_ID, MRR, CANCEL_AT_PERIOD_END"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: subscription_id
+        description: "Natural key from source platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "subscription_key <> '-1'"}
+      - name: customer_id
+        description: "Customer business ID (denormalised)"
+      - name: plan_id
+        description: "Plan natural key (denormalised)"
+      - name: status
+        description: "Subscription status: active | trialing | past_due | canceled | paused | unpaid"
+      - name: mrr
+        description: "Monthly recurring revenue at this version"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: current_period_start
+        description: "Start of current billing period"
+      - name: current_period_end
+        description: "End of current billing period"
+      - name: trial_start
+        description: "Trial period start timestamp"
+      - name: trial_end
+        description: "Trial period end timestamp"
+      - name: cancel_at
+        description: "Scheduled cancellation timestamp"
+      - name: canceled_at
+        description: "Actual cancellation timestamp"
+      - name: cancel_at_period_end
+        description: "Whether subscription cancels at end of current period"
+      - name: collection_method
+        description: "Payment collection method: charge_automatically | send_invoice"
+      - name: record_created_at
+        description: "Record creation timestamp in source platform"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_invoice
+    description: "Invoice fact. Mutable — status updates (open → paid) are applied in place via INVOICE_ID. Drives billing health, dunning recovery, and revenue recognition reporting. dbt composite model: Fact; key invoice_key is a hash of the grain (invoice_id); feed INTEGRATED_DB.SUBSCRIPTIONS.stg_fact_invoice."
+    config:
+      meta:
+        dq:
+          key: invoice_key
+          required: [invoice_key, invoice_id]
+          non_negative: [attempt_count]
+          ordered:
+          - [period_start, period_end]
+          freshness: {column: load_timestamp}
+          dup_feed: [subscriptions, stg_fact_invoice]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "period_start <= period_end"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: invoice_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: subscription_key
+        description: "FK to SUBSCRIPTIONS.DIM_SUBSCRIPTION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_subscription'), field: subscription_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (via subscription) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: period_start_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (billing period start)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: is_overdue
+        description: "True when DUE_DATE < CURRENT_DATE and STATUS not paid/void"
+      - name: is_paid
+        description: "True when STATUS = paid"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: invoice_id
+        description: "Natural key from source platform (deduplication)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: subscription_id
+        description: "Subscription natural key (denormalised)"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: status
+        description: "Invoice status: draft | open | paid | uncollectible | void"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: amount_due
+        description: "Total amount due"
+      - name: amount_paid
+        description: "Amount already collected"
+      - name: amount_remaining
+        description: "Outstanding balance"
+      - name: subtotal
+        description: "Subtotal before discounts and tax"
+      - name: discount_amount
+        description: "Total discount applied"
+      - name: tax_amount
+        description: "Tax charged"
+      - name: period_start
+        description: "Billing period start"
+      - name: period_end
+        description: "Billing period end"
+      - name: due_date
+        description: "Payment due date"
+      - name: paid_at
+        description: "Timestamp invoice was paid (NULL if unpaid)"
+      - name: voided_at
+        description: "Timestamp invoice was voided (NULL if not voided)"
+      - name: attempt_count
+        description: "Number of payment attempts"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: dunning_status
+        description: "Dunning state: none | in_progress | recovered | failed"
+      - name: record_created_at
+        description: "Invoice creation timestamp in source platform"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_subscription_mrr_movement
+    description: "MRR movement fact. One row per subscription lifecycle event (create, upgrade, downgrade, cancel, reactivate). Drives MRR waterfall, churn, and net revenue retention reporting. dbt composite model: Fact; key mrr_movement_key is a hash of the grain (event_id); feed INTEGRATED_DB.SUBSCRIPTIONS.stg_fact_subscription_event."
+    config:
+      meta:
+        dq:
+          key: mrr_movement_key
+          required: [mrr_movement_key, event_id]
+          not_future: [event_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [subscriptions, stg_fact_subscription_event]
+          accepted:
+            movement_type: [new, expansion, contraction, churn, reactivation, other]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: mrr_movement_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: subscription_key
+        description: "FK to SUBSCRIPTIONS.DIM_SUBSCRIPTION (IS_CURRENT at load time) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_subscription'), field: subscription_key}
+              config: {where: "subscription_key <> '-1'"}
+      - name: plan_key
+        description: "FK to SUBSCRIPTIONS.DIM_SUBSCRIPTION_PLAN (new plan after event) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_subscription_plan'), field: plan_key}
+              config: {where: "plan_key <> '-1'"}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (event date)"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: movement_type
+        description: "MRR movement classification: new | expansion | contraction | churn | reactivation | other"
+        data_tests:
+          - accepted_values:
+              arguments: {values: ["new", "expansion", "contraction", "churn", "reactivation", "other"]}
+              config: {severity: warn}
+      - name: mrr_amount
+        description: "Net MRR change (NEW_MRR - PREVIOUS_MRR; positive=growth, negative=decline)"
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: event_id
+        description: "Natural key from source event (deduplication)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: subscription_id
+        description: "Subscription natural key (denormalised)"
+      - name: event_timestamp
+        description: "Timestamp the subscription event occurred"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: new_plan_id
+        description: "Business identifier of the subscription plan; used to find `plan_key`."
+      - name: previous_mrr
+        description: "MRR before the event"
+      - name: new_mrr
+        description: "MRR after the event"
+      - name: currency
+        description: "ISO 4217 currency code"
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "Origin platform identifier"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: customer_id
+        description: "Business identifier of the customer whose monthly recurring revenue moved."
+      - name: event_type
+        description: "The billing system's event, mapped through the subscription_event_type code set to Started, Changed, Cancelled or Reactivated; other values pass through."
+      - name: previous_plan_id
+        description: "Business identifier of the plan before the movement; empty for a new subscription."
+      - name: previous_status
+        description: "Subscription status before the movement."
+      - name: new_status
+        description: "Subscription status after the movement."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_revenue_retention_monthly
+    description: "Recurring revenue retention by currency and month from the first movement to the current month: opening MRR, new, expansion, contraction, churn, reactivation, closing MRR, gross and net revenue retention. Contraction and churn are negative. dbt composite model: table built by its own SQL; key revenue_retention_key is a hash of the grain (currency, month_start_date); reads fact_subscription_mrr_movement, dim_date."
+    config:
+      meta:
+        dq:
+          key: revenue_retention_key
+          required: [revenue_retention_key, month_start_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: revenue_retention_key
+        description: "Key of the row: one per currency and month."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+  - name: fact_usage_record
+    description: "One row per amount of metered usage on a subscription."
+    config:
+      meta:
+        dq:
+          key: usage_record_key
+          required: [usage_record_key, usage_record_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [subscriptions, stg_fact_usage_record]
+    data_tests:
+      - totals_match_feed:
+          name: totals_match_feed_fact_usage_record_usage_amount
+          arguments:
+            column_name: usage_amount
+            feed_project: subscriptions
+            feed_table: stg_fact_usage_record
+            grain: ['usage_record_id']
+            order_by: load_timestamp desc, record_updated_timestamp desc
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: usage_record_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: subscription_key
+        description: "FK to DIM_SUBSCRIPTION; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_subscription'), field: subscription_key}
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: usage_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: usage_record_id
+        description: "Business identifier; part of the key of the usage record."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: subscription_id
+        description: "Business identifier of the subscription; used to find `subscription_key`."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

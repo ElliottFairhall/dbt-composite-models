@@ -1,0 +1,3 @@
+models:
+- fact_location_target
+- fact_weather

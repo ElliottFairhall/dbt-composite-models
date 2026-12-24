@@ -1,0 +1,276 @@
+version: 2
+
+models:
+
+  - name: dim_contract
+    description: "Contract or agreement with a customer, supplier or partner: parties, owner, term, renewal rules, notice period, value and payment terms. One row per contract, latest values; send amendments to the event feed. Built when the sectors var is unset or lists contracts. dbt composite model: Type 1 dimension; key contract_key is a hash of the business key (contract_id); feed INTEGRATED_DB.FINANCE.stg_dim_contract."
+    config:
+      meta:
+        dq:
+          key: contract_key
+          required: [contract_key, contract_id]
+          non_negative: [total_value, annual_value, notice_period_days, renewal_term_months]
+          ordered:
+          - [start_date, end_date]
+          dup_feed: [finance, stg_dim_contract]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: contract_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: contract_key
+        description: "Key of the contract: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "Key of the customer this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: vendor_key
+        description: "Key of the vendor this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: owner_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: legal_entity_key
+        description: "Key of the legal entity this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_legal_entity')", field: legal_entity_key}
+      - name: contract_id
+        description: "Business identifier of the contract or agreement."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "contract_key <> '-1'"}
+      - name: total_value
+        description: "Total value of the contract over its term."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: annual_value
+        description: "Value of the contract per year."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: notice_period_days
+        description: "Days of notice needed to end or not renew it."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: renewal_term_months
+        description: "Length of each renewal in months."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: contract_number
+        description: "Contract reference as legal or procurement knows it."
+      - name: contract_name
+        description: "Title of the contract."
+      - name: contract_type
+        description: "Customer, Supplier, Partner, Employment, Lease, Licence, NDA or another kind."
+      - name: status
+        description: "Draft, In Review, Active, Expired, Terminated or Renewed; other values go through the contract_status code set."
+      - name: customer_id
+        description: "Customer who is party to the contract (matches customer_id in the customer feed)."
+      - name: vendor_id
+        description: "Supplier who is party to the contract (matches vendor_id in the vendor feed)."
+      - name: counterparty_name
+        description: "Name of the other party when it is neither a customer nor a vendor."
+      - name: owner_employee_id
+        description: "Employee who owns the contract (matches employee_id in the employee feed)."
+      - name: legal_entity_id
+        description: "Entity that signed the contract (matches legal_entity_id in the legal entity feed)."
+      - name: parent_contract_id
+        description: "Master agreement this contract sits under; empty for a stand-alone contract."
+      - name: signed_date
+        description: "Date the contract was signed."
+      - name: start_date
+        description: "Date the term starts."
+      - name: end_date
+        description: "Date the term ends; empty when open-ended."
+      - name: termination_date
+        description: "Date it was ended early, if it was."
+      - name: termination_reason
+        description: "Why it was ended early."
+      - name: renewal_type
+        description: "Auto Renew, Manual Renew or None."
+      - name: currency_code
+        description: "Currency of the values (ISO 4217 code)."
+      - name: billing_frequency
+        description: "Monthly, Quarterly, Annual or One-off."
+      - name: payment_terms
+        description: "Payment terms, for example Net 30."
+      - name: governing_law
+        description: "Jurisdiction whose law governs the contract."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_contract_obligation
+    description: "Contract obligation fact at obligation grain: deliverables, payments, service levels and key dates with due and completed dates, days late, amounts and penalties. Built when the sectors var is unset or lists contracts. dbt composite model: Fact; key obligation_key is a hash of the grain (obligation_id); feed INTEGRATED_DB.FINANCE.stg_fact_contract_obligation."
+    config:
+      meta:
+        dq:
+          key: obligation_key
+          required: [obligation_key, obligation_id]
+          non_negative: [amount, penalty_amount]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_contract_obligation]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: obligation_key
+        description: "Key of the contract obligation: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: contract_key
+        description: "Key of the contract this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contract'), field: contract_key}
+      - name: responsible_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: obligation_id
+        description: "Business identifier of the obligation, deliverable or key date."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: amount
+        description: "Amount due or at stake, if it has one."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: penalty_amount
+        description: "Penalty or credit that applies if it is missed."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: due_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: contract_id
+        description: "Contract the obligation comes from (matches contract_id in the contract feed)."
+      - name: obligation_type
+        description: "Deliverable, Payment, Service Level, Renewal Notice, Review or Reporting."
+      - name: description
+        description: "What has to be done."
+      - name: responsible_employee_id
+        description: "Employee who must do it (matches employee_id in the employee feed)."
+      - name: due_date
+        description: "Date it is due."
+      - name: completed_date
+        description: "Date it was done; empty while open."
+      - name: status
+        description: "Open, In Progress, Completed, Waived or Breached; other values go through the obligation_status code set."
+      - name: currency_code
+        description: "Currency of the amounts (ISO 4217 code)."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_contract_event
+    description: "Contract event fact at event grain: signature, amendments, renewals, termination and expiry, with the change in value and the new end date. Built when the sectors var is unset or lists contracts. dbt composite model: Fact; key contract_event_key is a hash of the grain (contract_event_id); feed INTEGRATED_DB.FINANCE.stg_fact_contract_event."
+    config:
+      meta:
+        dq:
+          key: contract_event_key
+          required: [contract_event_key, contract_event_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [finance, stg_fact_contract_event]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: contract_event_key
+        description: "Key of the contract event: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: contract_key
+        description: "Key of the contract this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_contract'), field: contract_key}
+      - name: contract_event_id
+        description: "Business identifier of the event in the life of a contract."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: event_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: contract_id
+        description: "Contract the event happened to (matches contract_id in the contract feed)."
+      - name: event_type
+        description: "Signed, Amended, Renewed, Terminated or Expired; other values go through the contract_event_type code set."
+      - name: event_date
+        description: "Date of the event."
+      - name: value_change
+        description: "Change in total value the event made: positive for an uplift, negative for a reduction."
+      - name: new_end_date
+        description: "End date after the event, for renewals and amendments."
+      - name: currency_code
+        description: "Currency of the value change (ISO 4217 code)."
+      - name: notes
+        description: "What changed."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

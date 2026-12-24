@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: stg_enterprise_customer
+    description: Cleaned, hashed, deduplicated enterprise customer staging view (INTEGRATED_DB.REFERENCE_DATA.VW_DBT_STG_DIM_CUSTOMER).
+    columns:
+      - name: row_key
+        data_tests: [unique, not_null]
+      - name: hash_diff
+        data_tests: [not_null]
+      - name: _scd2_valid_from
+        data_tests: [not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_invisible_chars
+      - scd2_no_ambiguous_duplicates
+
+  - name: stg_enterprise_product
+    description: Cleaned, hashed, deduplicated enterprise product staging view (INTEGRATED_DB.PRODUCTS.VW_DBT_STG_DIM_PRODUCT).
+    columns:
+      - name: row_key
+        data_tests: [unique, not_null]
+      - name: hash_diff
+        data_tests: [not_null]
+      - name: _scd2_valid_from
+        data_tests: [not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_invisible_chars
+
+  - name: stg_enterprise_account
+    description: Cleaned, hashed, deduplicated enterprise account staging view with Type 1 ACCOUNT_EMAIL (INTEGRATED_DB.SALES_CRM.VW_DBT_STG_DIM_ACCOUNT).
+    columns:
+      - name: row_key
+        data_tests: [unique, not_null]
+      - name: hash_diff
+        data_tests: [not_null]
+      - name: _scd2_valid_from
+        data_tests: [not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_invisible_chars
+
+  - name: dim_customer
+    description: Enterprise SCD2 customer dimension (MODELS_DB.REFERENCE_DATA.DIM_CUSTOMER) maintained via dbt scd2 materialization.
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_enterprise_customer')
+            full_snapshot: false
+
+  - name: dim_product
+    description: Enterprise SCD2 product dimension (MODELS_DB.PRODUCTS.DIM_PRODUCT) maintained via dbt scd2 materialization.
+    data_tests:
+      - scd2_one_current_row:
+          arguments:
+            allow_no_current: true
+      - scd2_valid_range
+      - scd2_contiguous_history:
+          arguments:
+            allow_gaps: true
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_enterprise_product')
+
+  - name: dim_account
+    description: Enterprise SCD2 account dimension with Type 1 ACCOUNT_EMAIL (MODELS_DB.SALES_CRM.DIM_ACCOUNT) maintained via dbt scd2 materialization.
+    data_tests:
+      - scd2_one_current_row
+      - scd2_valid_range
+      - scd2_contiguous_history
+      - scd2_current_matches_stage:
+          arguments:
+            stage: ref('stg_enterprise_account')
+            full_snapshot: false

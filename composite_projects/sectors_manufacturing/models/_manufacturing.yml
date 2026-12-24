@@ -1,0 +1,501 @@
+version: 2
+
+models:
+
+  - name: dim_bill_of_material
+    description: "Bill of materials line: which components, and how much of each, make one unit of a product, with scrap allowance, sourcing and the dates the line applies. One row per bill line. Built when the sectors var is unset or lists manufacturing. dbt composite model: Type 1 dimension; key bom_line_key is a hash of the business key (bom_id, line_number); feed INTEGRATED_DB.PRODUCTS.stg_dim_bill_of_material."
+    config:
+      meta:
+        dq:
+          key: bom_line_key
+          required: [bom_line_key, bom_id, line_number]
+          non_negative: [quantity_per, scrap_pct, lead_time_days]
+          ordered:
+          - [effective_from_date, effective_to_date]
+          dup_feed: [products, stg_dim_bill_of_material]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: bom_line_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "effective_from_date <= effective_to_date"}
+          config: {severity: warn}
+    columns:
+      - name: bom_line_key
+        description: "Key of the bill of material: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: parent_product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: component_product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: bom_id
+        description: "Business identifier of the bill of materials: the recipe or specification of one parent product."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "bom_line_key <> '-1'"}
+      - name: line_number
+        description: "Line of the bill: one per component."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "bom_line_key <> '-1'"}
+      - name: quantity_per
+        description: "Quantity of the component needed for one unit of the parent."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: scrap_pct
+        description: "Expected loss of the component in making the parent, as a percentage, 0 to 100."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: lead_time_days
+        description: "Days from ordering or starting the component to having it."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: quantity_with_scrap
+        description: "Calculated: (c.quantity_per * (1 + coalesce(c.scrap_pct, 0) / 100.0))"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: parent_product_id
+        description: "Product the bill makes (matches product_id in the product feed)."
+      - name: component_product_id
+        description: "Product consumed to make it (matches product_id in the product feed)."
+      - name: bom_version
+        description: "Version or revision of the bill."
+      - name: bom_type
+        description: "Production, Engineering, Planning or Service."
+      - name: unit_of_measure
+        description: "Unit the quantity is in, for example Each, Kg or Metre."
+      - name: sourcing_type
+        description: "Make (built in house), Buy (bought in) or Phantom (a sub-assembly that is not stocked)."
+      - name: effective_from_date
+        description: "First date the line applies."
+      - name: effective_to_date
+        description: "Last date the line applies; empty while open-ended."
+      - name: is_active
+        description: "True while the line is in use."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_work_order
+    description: "Work order fact at order grain: what was planned and made, scrap, hours, downtime, cost against standard, and schedule variance. Yield is good quantity over good plus scrapped. Built when the sectors var is unset or lists manufacturing. dbt composite model: Fact; key work_order_key is a hash of the grain (work_order_id); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_work_order."
+    config:
+      meta:
+        dq:
+          key: work_order_key
+          required: [work_order_key, work_order_id]
+          non_negative: [planned_quantity, completed_quantity, scrapped_quantity, labor_hours, machine_hours, downtime_hours, material_cost, labor_cost, overhead_cost, standard_cost]
+          ordered:
+          - [planned_start_date, planned_end_date]
+          - [actual_start_timestamp, actual_end_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_work_order]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "planned_start_date <= planned_end_date"}
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "actual_start_timestamp <= actual_end_timestamp"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: work_order_key
+        description: "Key of the work order: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: supervisor_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: work_order_id
+        description: "Business identifier of the work order: an instruction to make a quantity of a product."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: planned_quantity
+        description: "Quantity the order is meant to make."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: completed_quantity
+        description: "Good quantity made so far."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: scrapped_quantity
+        description: "Quantity lost as scrap."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: labor_hours
+        description: "Labour hours booked to the order."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: machine_hours
+        description: "Machine hours booked to the order."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: downtime_hours
+        description: "Hours the order was stopped, for breakdowns, waiting for material or changeovers."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: material_cost
+        description: "Cost of the material used."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: labor_cost
+        description: "Cost of the labour used."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: overhead_cost
+        description: "Overhead absorbed by the order."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: standard_cost
+        description: "What the order should have cost at standard."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: planned_start_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: actual_end_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: work_order_number
+        description: "Work order number as the planners see it."
+      - name: product_id
+        description: "Product being made (matches product_id in the product feed)."
+      - name: bom_id
+        description: "Bill of materials used (matches bom_id in the bill of materials feed)."
+      - name: location_id
+        description: "Plant or site making the product (matches location_id in the location feed)."
+      - name: work_center_id
+        description: "Line, cell or work centre the order runs on."
+      - name: supervisor_employee_id
+        description: "Employee who supervises the order (matches employee_id in the employee feed)."
+      - name: order_type
+        description: "Production, Rework, Maintenance or Prototype."
+      - name: status
+        description: "Planned, Released, In Progress, Completed, Closed or Cancelled; other values go through the work_order_status code set."
+      - name: priority
+        description: "Priority the planners gave the order."
+      - name: customer_order_id
+        description: "Customer order the work order is made for, when made to order."
+      - name: unit_of_measure
+        description: "Unit the quantities are in."
+      - name: planned_start_date
+        description: "Date the order is planned to start."
+      - name: planned_end_date
+        description: "Date the order is planned to finish."
+      - name: actual_start_timestamp
+        description: "When work started."
+      - name: actual_end_timestamp
+        description: "When work finished; empty while open."
+      - name: currency_code
+        description: "Currency of the costs (ISO 4217 code)."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_quality_inspection
+    description: "Quality inspection fact at inspection grain: lot and sample sizes, defects found, severity, result and what was done with the lot. Covers incoming goods, in-process and final checks. Built when the sectors var is unset or lists manufacturing. dbt composite model: Fact; key inspection_key is a hash of the grain (inspection_id); feed INTEGRATED_DB.SUPPLY_CHAIN.stg_fact_quality_inspection."
+    config:
+      meta:
+        dq:
+          key: inspection_key
+          required: [inspection_key, inspection_id]
+          non_negative: [lot_size, sample_size, defects_found]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_quality_inspection]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: inspection_key
+        description: "Key of the quality inspection: a hash, not a number."
+        data_tests: [unique, not_null]
+      - name: product_key
+        description: "Key of the product this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: location_key
+        description: "Key of the location this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: vendor_key
+        description: "Key of the vendor this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_vendor')", field: vendor_key}
+      - name: work_order_key
+        description: "Key of the work order this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_work_order'), field: work_order_key}
+      - name: inspector_employee_key
+        description: "Key of the employee this row refers to; -1 when the record has not arrived."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: inspection_id
+        description: "Business identifier of the inspection."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: lot_size
+        description: "Quantity in the lot."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: sample_size
+        description: "Quantity inspected."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: defects_found
+        description: "Defective units found in the sample."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: inspection_date_key
+        description: "Joins to dim_date.date_key."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: inspection_date
+        description: "Date of the inspection."
+      - name: inspection_type
+        description: "Incoming, In-Process, Final or Audit."
+      - name: product_id
+        description: "Product inspected (matches product_id in the product feed)."
+      - name: work_order_id
+        description: "Work order the product came from, when made in house (matches work_order_id in the work order feed)."
+      - name: vendor_id
+        description: "Supplier of the goods, for incoming inspections (matches vendor_id in the vendor feed)."
+      - name: location_id
+        description: "Site where the inspection took place (matches location_id in the location feed)."
+      - name: inspector_employee_id
+        description: "Employee who inspected (matches employee_id in the employee feed)."
+      - name: lot_number
+        description: "Lot or batch inspected."
+      - name: defect_type
+        description: "What was wrong, for example Dimensional, Cosmetic, Functional or Contamination."
+      - name: defect_severity
+        description: "Minor, Major or Critical."
+      - name: result
+        description: "Pass, Fail or Conditional; other values go through the inspection_result code set."
+      - name: disposition
+        description: "What happened to the lot: Accept, Rework, Scrap or Return to Vendor."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: stg_equipment
+    description: "Cleaned feed of the piece of equipment, with the key and change hash the history table needs."
+  - name: ods_equipment
+    description: "History of the piece of equipment: every version of each record, kept by the SCD2 materialisation."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_equipment')}}}]
+  - name: dim_equipment
+    description: "Piece of equipment dimension: one row per version of each piece of equipment, with an unknown member."
+    data_tests:
+      - has_unknown_member:
+          arguments: {column_name: equipment_key}
+    config:
+      meta:
+        dq:
+          key: equipment_key
+          required: [equipment_key, equipment_id]
+    columns:
+      - name: equipment_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: equipment_durable_key
+        description: "The same for every version of one piece of equipment."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True on the version in force now."
+      - name: location_key
+        description: "FK to DIM_LOCATION; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_location')", field: location_key}
+      - name: equipment_id
+        description: "Business identifier; part of the key of the equipment."
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "equipment_key <> '-1'"}
+      - name: effective_from_date
+        description: "Date the version became valid."
+      - name: effective_to_date
+        description: "Day before the version stopped being valid; null while current."
+      - name: md5_hash
+        description: "Change-detection hash of the version."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: location_id
+        description: "Business identifier of the location; used to find `location_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_maintenance_job
+    description: "One row per maintenance job on a piece of equipment."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: maintenance_job_key
+          required: [maintenance_job_key, maintenance_job_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [supply_chain, stg_fact_maintenance_job]
+    columns:
+      - name: maintenance_job_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: equipment_key
+        description: "FK to DIM_EQUIPMENT; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_equipment'), field: equipment_key}
+      - name: currency_key
+        description: "FK to DIM_CURRENCY; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_currency')", field: currency_key}
+      - name: opened_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: completed_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: maintenance_job_id
+        description: "Business identifier; part of the key of the maintenance job."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: equipment_id
+        description: "Business identifier of the equipment; used to find `equipment_key`."
+      - name: currency_id
+        description: "Business identifier of the currency; used to find `currency_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

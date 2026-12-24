@@ -1,0 +1,47 @@
+version: 2
+
+models:
+
+  - name: dt_risk_register
+    description: "The risk register: each risk with its category, likelihood, impact and residual score, status, review date and the result of its last control test. Grain: one row per risk_id. Dynamic table in the reporting project; reads fact_control_test, dim_risk."
+    columns:
+      - name: risk_id
+        description: "Business identifier of the risk; used to find `risk_key`."
+      - name: risk_title
+        description: "Risk title."
+      - name: risk_category
+        description: "Risk category."
+      - name: likelihood_score
+        description: "Likelihood score."
+      - name: impact_score
+        description: "Impact score."
+      - name: residual_score
+        description: "Residual score."
+      - name: risk_status
+        description: "Risk status."
+      - name: next_review_date
+        description: "Next review date."
+      - name: last_test_date
+        description: "Test date."
+      - name: last_test_result
+        description: "Test result."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_data_request_monthly
+    description: "Data subject requests by month and type: how many, how many were answered on time and how many are overdue. Grain: one row per month_start_date, request_type. Dynamic table in the reporting project; reads fact_data_request."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of received date."
+      - name: request_type
+        description: "Request type."
+      - name: request_count
+        description: "Number of rows."
+      - name: on_time_count
+        description: "Total 1 when completed date is due date or below, otherwise 0."
+      - name: overdue_count
+        description: "Total 1 when completed date is empty and due date is below today's date, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

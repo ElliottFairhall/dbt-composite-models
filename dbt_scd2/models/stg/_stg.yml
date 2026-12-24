@@ -1,0 +1,46 @@
+models:
+  - name: stg_customer
+    description: Cleaned (whitespace, empty strings) and deduplicated view over raw_customer. One row per customer_id.
+    columns:
+      - name: row_key
+        description: Hash of the cleaned business key.
+        data_tests: [unique, not_null]
+      - name: hash_diff
+        description: Hash of tracked columns, computed after cleaning.
+        data_tests: [not_null]
+      - name: _scd2_valid_from
+        data_tests: [not_null]
+      - name: customer_id
+        data_tests: [unique, not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_ambiguous_duplicates
+
+  - name: stg_product
+    description: Cleaned view over a keyless snapshot feed. Key is the row hash plus an occurrence number so legitimate duplicates stay distinct.
+    columns:
+      - name: row_key
+        data_tests: [unique, not_null]
+      - name: hash_diff
+        data_tests: [not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+
+  - name: stg_account_t1
+    columns:
+      - name: row_key
+        data_tests: [unique, not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_invisible_chars
+
+  - name: stg_account_hist
+    description: All distinct versions per account (rebuild mode). Several rows per key.
+    columns:
+      - name: row_key
+        data_tests: [not_null]
+      - name: _scd2_valid_to
+        data_tests: [not_null]
+    data_tests:
+      - scd2_no_untrimmed_strings
+      - scd2_no_invisible_chars

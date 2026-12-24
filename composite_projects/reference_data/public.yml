@@ -1,0 +1,22 @@
+models:
+- code_map
+- customer_match_override
+- dim_business_unit
+- dim_campaign
+- dim_channel
+- dim_currency
+- dim_date
+- dim_device
+- dim_employee
+- dim_legal_entity
+- dim_location
+- dim_org_unit
+- dim_payment_method
+- dim_promotion
+- dim_time
+- dim_vendor
+- dim_weather
+- fact_exchange_rate
+- fact_fx_rate_daily
+- fact_target
+- standard_code

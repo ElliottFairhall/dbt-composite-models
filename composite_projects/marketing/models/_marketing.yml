@@ -1,0 +1,2666 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: ods_creative
+    description: "History of the creative: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_creative."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_creative')}}}]
+  - name: dim_creative
+    description: "SCD2 creative asset dimension: one row per version of each creative. Links campaigns to media metadata for performance analysis. IS_CURRENT/EFFECTIVE_FROM_DATE/EFFECTIVE_TO_DATE/MD5_HASH implement Type 2 history. dbt composite model: Type 2 dimension; key creative_key is a hash of the business key (creative_id); feed INTEGRATED_DB.MARKETING.stg_dim_creative."
+    config:
+      meta:
+        dq:
+          key: creative_key
+          required: [creative_key, creative_id]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: creative_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: creative_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "Optional FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: creative_durable_key
+        description: "The same for every version of one creative."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "SCD2: TRUE for the current active version of this creative"
+      - name: effective_from_date
+        description: "SCD2: date this version became active"
+      - name: effective_to_date
+        description: "SCD2: date this version expired (NULL = current active record)"
+      - name: md5_hash
+        description: "MD5 hash of all SCD2-tracked attribute columns; used to detect row-level changes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: creative_id
+        description: "Business identifier from ad platform or DAM"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "creative_key <> '-1'"}
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: creative_name
+        description: "Display name"
+      - name: creative_type
+        description: "Type (Static, Video, Carousel, Story, Audio)"
+      - name: media_format
+        description: "Format (1080x1080, 4:5, 16:9, Audio, HTML)"
+      - name: cta_text
+        description: "Primary call-to-action copy"
+      - name: language
+        description: "Language/locale (ISO 639-1/BCP47)"
+      - name: brand_tone
+        description: "Tone or theme (Bold, Playful, Premium)"
+      - name: color_palette
+        description: "Primary/secondary colour palette identifier"
+      - name: primary_color_hex
+        description: "Hex code for main colour"
+      - name: secondary_color_hex
+        description: "Hex code for secondary colour"
+      - name: asset_url
+        description: "Location/URI for creative asset"
+      - name: platform
+        description: "Platform (Meta, TikTok, Google, Email, App)"
+      - name: creative_objective
+        description: "Primary objective (Awareness, Consideration, Conversion)"
+      - name: a_b_test_group
+        description: "Test cell or experiment ID"
+      - name: copy_hash
+        description: "Hashdiff of creative text/copy for change detection"
+      - name: start_date
+        description: "Launch date or earliest use date"
+      - name: end_date
+        description: "Retirement date"
+      - name: is_active
+        description: "Current active flag"
+      - name: compliance_status
+        description: "Status (Approved, Pending, Rejected)"
+      - name: created_by
+        description: "Creating user or workflow"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (DAM, Ad Server, ESP)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_marketing_channel
+    description: "Dimension table for marketing channels and platforms. dbt composite model: Type 1 dimension; key channel_key is a hash of the business key (channel_name); feed INTEGRATED_DB.MARKETING.stg_dim_marketing_channel."
+    config:
+      meta:
+        dq:
+          key: channel_key
+          required: [channel_key, channel_name]
+          dup_feed: [marketing, stg_dim_marketing_channel]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: channel_key}
+    columns:
+      - name: channel_key
+        description: "Surrogate primary key for marketing channel Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: channel_name
+        description: "Name of the channel (e.g., Google Ads, Facebook, Email)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "channel_key <> '-1'"}
+      - name: channel_category
+        description: "Category (e.g., Paid Search, Social, Organic, Direct)"
+      - name: platform
+        description: "Platform name (e.g., Google, Meta, TikTok)"
+      - name: medium
+        description: "Medium (e.g., cpc, cpm, email)"
+      - name: is_paid
+        description: "True if paid channel"
+      - name: created_timestamp
+        description: "Creation timestamp"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_offer
+    description: "History of the offer: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_offer."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_offer')}}}]
+  - name: dim_offer
+    description: "Offer/promotion catalog dimension for analysing incentives, eligibility, and stacking rules. dbt composite model: Type 2 dimension; key offer_key is a hash of the business key (offer_id); feed INTEGRATED_DB.MARKETING.stg_dim_offer."
+    config:
+      meta:
+        dq:
+          key: offer_key
+          required: [offer_key, offer_id]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: offer_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: offer_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: offer_durable_key
+        description: "The same for every version of one offer."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: offer_id
+        description: "Business identifier from offer management platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "offer_key <> '-1'"}
+      - name: offer_name
+        description: "Offer display name"
+      - name: offer_type
+        description: "Type (Percent Off, Amount Off, BOGO, Bundle, Loyalty Boost)"
+      - name: offer_category
+        description: "Category (Acquisition, Retention, Reengagement, Seasonal)"
+      - name: offer_description
+        description: "Long-form description and terms"
+      - name: min_purchase_amount
+        description: "Minimum spend required to redeem"
+      - name: max_discount_amount
+        description: "Maximum discount value"
+      - name: discount_percent
+        description: "Percentage discount if applicable"
+      - name: discount_amount
+        description: "Fixed discount amount if applicable"
+      - name: points_multiplier
+        description: "Multiplier applied to loyalty points earned"
+      - name: channel_restriction
+        description: "Eligible channels (In-Store, Web, App, Social)"
+      - name: location_restriction
+        description: "Allowed locations/markets"
+      - name: audience_segment
+        description: "Target segment (VIP, Dormant, Students)"
+      - name: coupon_code_pattern
+        description: "Pattern or exact coupon code"
+      - name: stacking_rule
+        description: "Stacking policy with other offers"
+      - name: start_date
+        description: "Offer start date"
+      - name: end_date
+        description: "Offer end date"
+      - name: is_stackable
+        description: "True when offer can be combined with others"
+      - name: is_limited_use
+        description: "True when offer has redemption cap"
+      - name: max_uses_per_customer
+        description: "Per customer redemption limit"
+      - name: global_redemption_cap
+        description: "Global redemption limit"
+      - name: legal_disclaimer
+        description: "Legal disclaimer or fine print"
+      - name: created_by
+        description: "Creating user or workflow"
+      - name: updated_by
+        description: "Updating user/process"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source platform (ESP, Offer Mgmt, POS)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_campaign_performance
+    description: "Event-level marketing performance fact for engagement, attribution, and conversions. dbt composite model: Fact; key performance_key is a hash of the grain (campaign_id, customer_id, date_key, event_timestamp); feed INTEGRATED_DB.MARKETING.stg_fact_campaign_performance."
+    config:
+      meta:
+        dq:
+          key: performance_key
+          required: [performance_key, campaign_id, customer_id, date_key, event_timestamp]
+          non_negative: [sent_count, delivered_count, opened_count, clicked_count, converted_count, bounced_count, unsubscribed_count]
+          not_future: [event_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_campaign_performance]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: performance_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: campaign_id
+        description: "Business identifier; part of the key of the campaign performance."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier; part of the key of the campaign performance."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: event_date
+        description: "Event date"
+      - name: event_timestamp
+        description: "Event timestamp"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: event_type
+        description: "Event type (Sent, Delivered, Opened, Clicked, Converted, Bounced, Unsubscribed)"
+      - name: sent_count
+        description: "Messages sent count (0/1 per row)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: delivered_count
+        description: "Messages delivered count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: opened_count
+        description: "Opens count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: clicked_count
+        description: "Clicks count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: converted_count
+        description: "Conversions count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: bounced_count
+        description: "Bounces count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unsubscribed_count
+        description: "Unsubscribes count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversion_value
+        description: "Revenue from conversion (attributed)"
+      - name: cost_amount
+        description: "Allocated marketing cost"
+      - name: attribution_model
+        description: "Attribution model used"
+      - name: attribution_weight
+        description: "Attribution weight"
+      - name: device_type
+        description: "Device type"
+      - name: browser
+        description: "Browser"
+      - name: operating_system
+        description: "Operating system"
+      - name: ip_address
+        description: "IP address"
+      - name: city
+        description: "City from IP"
+      - name: country_code
+        description: "Country from IP"
+      - name: click_through_rate
+        description: "Clicks / Delivered"
+      - name: conversion_rate
+        description: "Conversions / Clicks"
+      - name: cost_per_click
+        description: "Cost / Clicks"
+      - name: cost_per_conversion
+        description: "Cost / Conversions"
+      - name: roas
+        description: "Return on Ad Spend (Revenue / Cost)"
+      - name: audience_segment
+        description: "Target audience segment name"
+      - name: campaign_type
+        description: "Campaign type (e.g., Retention, Acquisition)"
+      - name: source_system
+        description: "Source marketing platform"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_customer_feedback
+    description: "Voice-of-customer fact storing survey, review, and social feedback linked to marketing touchpoints. dbt composite model: Fact; key feedback_key is a hash of the grain (customer_id, date_key, feedback_source, feedback_type); feed INTEGRATED_DB.MARKETING.stg_fact_customer_feedback."
+    config:
+      meta:
+        dq:
+          key: feedback_key
+          required: [feedback_key, customer_id, date_key, feedback_source, feedback_type]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_customer_feedback]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: feedback_key
+        description: "Surrogate key for feedback entry Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: channel_key
+        description: "FK to REFERENCE_DATA.DIM_CHANNEL (Voice of customer channel) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_channel')", field: channel_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN when feedback references campaign Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: promotion_key
+        description: "FK to MARKETING.DIM_PROMOTION when promotion related Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_promotion')", field: promotion_key}
+      - name: offer_key
+        description: "FK to MARKETING.DIM_OFFER when offer related Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_offer'), field: offer_key}
+      - name: interaction_key
+        description: "FK to OPERATIONS.FACT_CUSTOMER_INTERACTION when present Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_customer_service', 'fact_customer_interaction')", field: interaction_key}
+              config: {where: "interaction_key <> '-1'"}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier; part of the key of the customer feedback."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE representing feedback date"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME representing feedback time"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: interaction_id
+        description: "Business identifier of the customer interaction; used to find `interaction_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: promotion_id
+        description: "Business identifier of the promotion; used to find `promotion_key`."
+      - name: offer_id
+        description: "Business identifier of the offer; used to find `offer_key`."
+      - name: feedback_source
+        description: "Source (Survey, App Review, Social, Email, Chat)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: feedback_type
+        description: "Type (NPS, CSAT, Comment, Complaint, Suggestion)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: rating_score
+        description: "Rating score (1-5, 1-10 depending on channel)"
+      - name: nps_value
+        description: "Net Promoter Score (-100 to 100)"
+      - name: sentiment_score
+        description: "Sentiment score from ML/NLP (-1 to 1)"
+      - name: sentiment_label
+        description: "Sentiment bucket (Positive, Neutral, Negative)"
+      - name: topic_tags
+        description: "Topic classification tags (comma-separated or JSON)"
+      - name: text_feedback
+        description: "Raw feedback text"
+      - name: language
+        description: "Language of feedback (ISO 639-1)"
+      - name: resolution_status
+        description: "Status (Open, In Progress, Resolved, Escalated)"
+      - name: follow_up_required
+        description: "True when follow-up action is needed"
+      - name: follow_up_owner
+        description: "Assigned owner/team for follow-up"
+      - name: follow_up_due_date
+        description: "Due date for action"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: source_system
+        description: "Ingesting platform (survey, social listening, help desk or app store tool)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_digital_interaction
+    description: "Clickstream-level fact capturing digital engagement events across web and app properties. dbt composite model: Fact; key digital_interaction_key is a hash of the grain (event_id, session_id); feed INTEGRATED_DB.MARKETING.stg_fact_digital_interaction."
+    config:
+      meta:
+        dq:
+          key: digital_interaction_key
+          required: [digital_interaction_key, event_id, session_id]
+          non_negative: [click_count, dwell_time_seconds]
+          not_future: [event_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_digital_interaction]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: digital_interaction_key
+        description: "Surrogate key for interaction event Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER when known Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: channel_key
+        description: "FK to REFERENCE_DATA.DIM_CHANNEL (Digital group) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_channel')", field: channel_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN when attributed Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: creative_key
+        description: "FK to MARKETING.DIM_CREATIVE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_creative'), field: creative_key}
+      - name: offer_key
+        description: "FK to MARKETING.DIM_OFFER when offer displayed Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_offer'), field: offer_key}
+      - name: device_key
+        description: "FK to REFERENCE_DATA.DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: session_id
+        description: "Telemetry session identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: event_id
+        description: "Event identifier from analytics platform"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: creative_id
+        description: "Business identifier of the creative; used to find `creative_key`."
+      - name: offer_id
+        description: "Business identifier of the offer; used to find `offer_key`."
+      - name: traffic_source
+        description: "Source (Direct, Organic Search, Paid Social, Affiliate)"
+      - name: medium
+        description: "Medium (Email, CPC, Display, Referral)"
+      - name: utm_source
+        description: "UTM source tag"
+      - name: utm_medium
+        description: "UTM medium tag"
+      - name: utm_campaign
+        description: "UTM campaign tag"
+      - name: page_url
+        description: "Full URL of page or screen"
+      - name: page_category
+        description: "Logical category (Menu, Checkout, Loyalty, Article)"
+      - name: event_type
+        description: "Event type (PageView, Click, AddToCart, FormSubmit)"
+      - name: event_subtype
+        description: "Event subtype or custom event name"
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: device_type
+        description: "Device type override (Desktop, Mobile, Tablet)"
+      - name: browser
+        description: "Browser name"
+      - name: operating_system
+        description: "OS name"
+      - name: geo_city
+        description: "Geo-resolved city"
+      - name: geo_region
+        description: "Geo-resolved region/state"
+      - name: geo_country_code
+        description: "ISO country code"
+      - name: referrer_url
+        description: "Referrer URL"
+      - name: experiment_id
+        description: "Experiment or feature flag identifier"
+      - name: is_conversion
+        description: "True when event meets conversion definition"
+      - name: conversion_amount
+        description: "Attributed conversion revenue"
+      - name: click_count
+        description: "Clicks recorded within event payload"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: dwell_time_seconds
+        description: "Time on page/section in seconds"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: scroll_depth_pct
+        description: "Scroll depth percentage"
+      - name: bounce_flag
+        description: "True when session bounced after this touch"
+      - name: event_timestamp
+        description: "Event timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record update timestamp"
+      - name: source_system
+        description: "Source analytics platform"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_marketing_spend_daily
+    description: "Fact table for aggregated daily marketing spend and high-level performance metrics. dbt composite model: Fact; key spend_key is a hash of the grain (date_key, channel_id, campaign_id); feed INTEGRATED_DB.MARKETING.stg_fact_marketing_spend_daily."
+    config:
+      meta:
+        dq:
+          key: spend_key
+          required: [spend_key, date_key, channel_id, campaign_id]
+          non_negative: [impressions, clicks, conversions]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_marketing_spend_daily]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: spend_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: channel_key
+        description: "FK to MARKETING.DIM_MARKETING_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_marketing_channel'), field: channel_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: channel_id
+        description: "Business identifier; part of the key of the marketing spend daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: campaign_id
+        description: "Business identifier; part of the key of the marketing spend daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: spend_amount
+        description: "Total daily spend"
+      - name: impressions
+        description: "Total daily impressions"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: clicks
+        description: "Total daily clicks"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversions
+        description: "Total daily conversions"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_ad_account_marketing
+    description: "History of the ad account marketing: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_account_marketing."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_account_marketing')}}}]
+  - name: dim_ad_account__marketing
+    description: "Advertising account dimension (SCD2) for multi-platform digital marketing (Facebook, Google, LinkedIn). Tracks account status and configuration changes. Links to FACT_AD_PERFORMANCE_DAILY for ad spend and revenue metrics. dbt composite model: Type 2 dimension; key ad_account_key is a hash of the business key (ad_account_id, platform); feed INTEGRATED_DB.MARKETING.stg_dim_ad_account."
+    config:
+      meta:
+        dq:
+          key: ad_account_key
+          required: [ad_account_key, ad_account_id, platform]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: ad_account_key}
+    columns:
+      - name: ad_account_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: ad_account_durable_key
+        description: "The same for every version of one ad account."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "Flag indicating if this is the current record (SCD2)"
+      - name: effective_from_date
+        description: "Start date of the record's validity (SCD2)"
+      - name: effective_to_date
+        description: "End date of the record's validity (SCD2)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: ad_account_id
+        description: "Business identifier for ad account"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_account_key <> '-1'"}
+      - name: ad_account_name
+        description: "Display name of ad account"
+      - name: platform
+        description: "Advertising platform (Facebook, Google, LinkedIn, TikTok, Twitter)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_account_key <> '-1'"}
+      - name: account_status
+        description: "Account status (Active, Inactive, Suspended)"
+      - name: currency_code
+        description: "ISO 4217 currency code for billing"
+      - name: time_zone
+        description: "IANA time zone for account"
+      - name: account_type
+        description: "Account type (Standard, Manager, Agency)"
+      - name: business_name
+        description: "Associated business/company name"
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+      - name: business_id
+        description: "Identifier of the business (manager) account that owns the ad account in the ad platform."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_ad_set
+    description: "History of the ad set: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_set."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_set')}}}]
+  - name: dim_ad_set
+    description: "Ad set/ad group dimension (SCD2) tracking targeting criteria, budgets, and bid strategies. Links campaigns to individual ads with hierarchical relationship: Campaign → Ad Set → Ad. dbt composite model: Type 2 dimension; key ad_set_key is a hash of the business key (ad_set_id, platform); feed INTEGRATED_DB.MARKETING.stg_dim_ad_set."
+    config:
+      meta:
+        dq:
+          key: ad_set_key
+          required: [ad_set_key, ad_set_id, platform]
+          ordered:
+          - [start_date, end_date]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: ad_set_key}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "start_date <= end_date"}
+          config: {severity: warn}
+    columns:
+      - name: ad_set_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: ad_account_key
+        description: "FK to MARKETING.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__marketing'), field: ad_account_key}
+      - name: ad_set_durable_key
+        description: "The same for every version of one ad set."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: ad_set_id
+        description: "Business identifier for ad set/ad group"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_set_key <> '-1'"}
+      - name: ad_set_name
+        description: "Display name of ad set"
+      - name: platform
+        description: "Advertising platform (Facebook, Google, LinkedIn)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_set_key <> '-1'"}
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: ad_account_id
+        description: "Business identifier of the ad account; used to find `ad_account_key`."
+      - name: ad_set_status
+        description: "Status (Active, Paused, Deleted, Archived)"
+      - name: ad_set_type
+        description: "Type (Standard, Shopping, Dynamic, etc.)"
+      - name: objective
+        description: "Campaign objective (Traffic, Conversions, Brand Awareness, Lead Generation)"
+      - name: bid_strategy
+        description: "Bidding strategy (Lowest Cost, Cost Cap, Bid Cap, Target ROAS)"
+      - name: bid_amount
+        description: "Manual bid amount if applicable"
+      - name: daily_budget
+        description: "Daily budget amount"
+      - name: lifetime_budget
+        description: "Lifetime budget amount"
+      - name: budget_type
+        description: "Budget type (Daily, Lifetime)"
+      - name: targeting_spec
+        description: "JSON object with targeting criteria (geo, age, gender, interests, behaviours)"
+      - name: geo_locations
+        description: "Comma-separated list of targeted locations"
+      - name: age_min
+        description: "Minimum age for targeting"
+      - name: age_max
+        description: "Maximum age for targeting"
+      - name: gender
+        description: "Gender targeting (All, Male, Female)"
+      - name: device_platforms
+        description: "Targeted devices (Mobile, Desktop, Both)"
+      - name: placements
+        description: "Ad placements (Feed, Stories, Search, Display Network)"
+      - name: start_date
+        description: "Ad set start date"
+      - name: end_date
+        description: "Ad set end date (NULL = ongoing)"
+      - name: source_system
+        description: "Source System"
+      - name: source_system_id
+        description: "Original ad set ID from source system"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_ad_marketing
+    description: "History of the ad marketing: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_ad_marketing."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_ad_marketing')}}}]
+  - name: dim_ad__marketing
+    description: "Individual ad dimension (SCD2) tracking creative content, targeting, and performance. Lowest grain in ad hierarchy: Campaign → Ad Set → Ad. Links to FACT_AD_PERFORMANCE_DAILY for daily metrics. dbt composite model: Type 2 dimension; key ad_key is a hash of the business key (ad_id, platform); feed INTEGRATED_DB.MARKETING.stg_dim_ad."
+    config:
+      meta:
+        dq:
+          key: ad_key
+          required: [ad_key, ad_id, platform]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: ad_key}
+    columns:
+      - name: ad_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: ad_set_key
+        description: "FK to MARKETING.DIM_AD_SET Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_set'), field: ad_set_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN (denormalised for easier querying) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: creative_key
+        description: "FK to MARKETING.DIM_CREATIVE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_creative'), field: creative_key}
+      - name: ad_durable_key
+        description: "The same for every version of one ad."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True when current row"
+      - name: effective_from_date
+        description: "Row start date"
+      - name: effective_to_date
+        description: "Row end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: ad_id
+        description: "Business identifier for ad"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_key <> '-1'"}
+      - name: ad_name
+        description: "Display name of ad"
+      - name: platform
+        description: "Advertising platform (Facebook, Google, LinkedIn)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ad_key <> '-1'"}
+      - name: ad_set_id
+        description: "Business identifier of the ad set; used to find `ad_set_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: creative_id
+        description: "Business identifier of the creative; used to find `creative_key`."
+      - name: ad_status
+        description: "Status (Active, Paused, Deleted, Archived, In Review, Disapproved)"
+      - name: ad_format
+        description: "Format (Single Image, Carousel, Video, Collection, Shopping, Text, Responsive)"
+      - name: ad_type
+        description: "Type (Feed, Story, Reel, Search, Display, Shopping)"
+      - name: headline
+        description: "Primary headline text"
+      - name: description
+        description: "Ad description/body text"
+      - name: call_to_action
+        description: "CTA button (Learn More, Shop Now, Sign Up, Download, etc.)"
+      - name: display_url
+        description: "Displayed URL"
+      - name: final_url
+        description: "Final landing page URL"
+      - name: tracking_template
+        description: "URL tracking template with UTM parameters"
+      - name: utm_source
+        description: "Parsed UTM source parameter"
+      - name: utm_medium
+        description: "Parsed UTM medium parameter"
+      - name: utm_campaign
+        description: "Parsed UTM campaign parameter"
+      - name: utm_content
+        description: "Parsed UTM content parameter"
+      - name: utm_term
+        description: "Parsed UTM term parameter"
+      - name: review_status
+        description: "Ad review status (Approved, Pending, Rejected)"
+      - name: rejection_reason
+        description: "Reason for ad rejection"
+      - name: policy_violations
+        description: "List of policy violations"
+      - name: source_system
+        description: "Source System"
+      - name: source_system_id
+        description: "Original ad ID from source system"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_audience
+    description: "History of the audience: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_audience."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_audience')}}}]
+  - name: dim_audience
+    description: "Audience/targeting list dimension (SCD2) for custom audiences, lookalikes, and retargeting segments across advertising platforms. Tracks audience size and status changes over time. Used in ad set targeting configuration. dbt composite model: Type 2 dimension; key audience_key is a hash of the business key (audience_id, platform); feed INTEGRATED_DB.MARKETING.stg_dim_audience."
+    config:
+      meta:
+        dq:
+          key: audience_key
+          required: [audience_key, audience_id, platform]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: audience_key}
+    columns:
+      - name: audience_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: ad_account_key
+        description: "FK to MARKETING.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__marketing'), field: ad_account_key}
+      - name: source_audience_key
+        description: "FK to parent audience for lookalike audiences Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_audience'), field: audience_durable_key}
+              config: {where: "source_audience_key <> '-1'"}
+      - name: audience_durable_key
+        description: "The same for every version of one audience."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes (size, status, definition)"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: audience_id
+        description: "Business identifier for audience/list"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "audience_key <> '-1'"}
+      - name: audience_name
+        description: "Display name of audience"
+      - name: platform
+        description: "Platform (Facebook, Google, LinkedIn)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "audience_key <> '-1'"}
+      - name: ad_account_id
+        description: "Business identifier of the ad account; used to find `ad_account_key`."
+      - name: audience_type
+        description: "Type (Custom, Lookalike, Retargeting, Similar, Customer List, Website Visitors, App Users)"
+      - name: audience_sub_type
+        description: "Sub-type specific to platform"
+      - name: audience_status
+        description: "Status (Active, Archived, Deleted)"
+      - name: approximate_size
+        description: "Approximate audience size (member count)"
+      - name: size_lower_bound
+        description: "Lower bound of size range"
+      - name: size_upper_bound
+        description: "Upper bound of size range"
+      - name: definition
+        description: "JSON object with audience definition/rules"
+      - name: description
+        description: "Audience description"
+      - name: rule_summary
+        description: "Human-readable summary of targeting rules"
+      - name: lookalike_percentage
+        description: "Lookalike similarity percentage (1-10%)"
+      - name: seed_list_size
+        description: "Size of seed list for lookalike"
+      - name: data_source
+        description: "Data source (Website, Customer File, App Activity, Engagement)"
+      - name: retention_days
+        description: "Member retention period in days"
+      - name: is_matched_to_customers
+        description: "True if audience members are matched to REFERENCE_DATA.DIM_CUSTOMER"
+      - name: match_rate_pct
+        description: "Percentage of audience successfully matched to customer records"
+      - name: created_date
+        description: "Audience creation date"
+      - name: last_updated_date
+        description: "Last update to audience membership"
+      - name: source_system
+        description: "Source System"
+      - name: source_system_id
+        description: "Original audience ID from source system"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: source_audience_id
+        description: "Identifier of the audience in the platform it came from."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_web_event
+    description: "Web analytics event definition dimension. Links to FACT_WEB_EVENT for event-level analytics and conversion tracking. Supports both standard and custom events. dbt composite model: Type 1 dimension; key web_event_key is a hash of the business key (event_name, web_property_id); feed INTEGRATED_DB.MARKETING.stg_dim_web_event."
+    config:
+      meta:
+        dq:
+          key: web_event_key
+          required: [web_event_key, event_name, web_property_id]
+          non_negative: [conversion_window_days]
+          dup_feed: [marketing, stg_dim_web_event]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: web_event_key}
+    columns:
+      - name: web_event_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: event_name
+        description: "Web analytics event name"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "web_event_key <> '-1'"}
+      - name: event_category
+        description: "Event category (Engagement, Conversion, User, E-commerce)"
+      - name: event_label
+        description: "Event label for grouping"
+      - name: event_action
+        description: "Event action type"
+      - name: is_conversion_event
+        description: "True if configured as conversion event in the analytics tool"
+      - name: is_key_event
+        description: "True if marked as key event (formerly goal)"
+      - name: is_ecommerce_event
+        description: "True if e-commerce transaction event"
+      - name: is_engagement_event
+        description: "True if engagement event (scroll, video, form)"
+      - name: has_value
+        description: "True if event includes monetary value"
+      - name: default_value
+        description: "Default value assigned to event"
+      - name: currency_code
+        description: "Default currency for event value"
+      - name: counting_method
+        description: "How conversions are counted (Once per session, Every time)"
+      - name: conversion_window_days
+        description: "Attribution conversion window in days"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_standard_event
+        description: "True if standard analytics event (vs custom)"
+      - name: standard_event_type
+        description: "Standard event type (page_view, session_start, purchase, etc.)"
+      - name: typical_parameters
+        description: "Comma-separated list of typical parameters for this event"
+      - name: parameter_schema
+        description: "JSON schema describing expected parameters"
+      - name: web_property_id
+        description: "Web property ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "web_event_key <> '-1'"}
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source System (system_google_analytics_4)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_web_page
+    description: "Website page dimension for web analytics. Provides page hierarchy, categorisation, and historical performance metrics. Links to FACT_WEB_SESSION and FACT_WEB_EVENT for page-level analytics. dbt composite model: Type 1 dimension; key web_page_key is a hash of the business key (page_path, web_property_id); feed INTEGRATED_DB.MARKETING.stg_dim_web_page."
+    config:
+      meta:
+        dq:
+          key: web_page_key
+          required: [web_page_key, page_path, web_property_id]
+          non_negative: [avg_page_load_time_seconds]
+          dup_feed: [marketing, stg_dim_web_page]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: web_page_key}
+    columns:
+      - name: web_page_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: parent_page_key
+        description: "FK to parent page in site hierarchy Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_page'), field: web_page_key}
+              config: {severity: warn, where: "parent_page_key <> '-1'"}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: page_path
+        description: "Full page path/URL (without domain)"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "web_page_key <> '-1'"}
+      - name: page_path_level_1
+        description: "First level of page path hierarchy"
+      - name: page_path_level_2
+        description: "Second level of page path hierarchy"
+      - name: page_path_level_3
+        description: "Third level of page path hierarchy"
+      - name: page_path_level_4
+        description: "Fourth level of page path hierarchy"
+      - name: page_title
+        description: "Page title from HTML <title> tag"
+      - name: page_hostname
+        description: "Hostname/domain"
+      - name: page_category
+        description: "Business page category (Product, Category, Blog, Landing, Checkout, Account)"
+      - name: page_type
+        description: "Page template type (Home, PDP, PLP, Cart, Checkout, Confirmation, Content, Form)"
+      - name: page_section
+        description: "Site section (Main Site, Blog, Shop, Support)"
+      - name: is_product_page
+        description: "True if product detail page"
+      - name: is_category_page
+        description: "True if product category/collection page"
+      - name: is_landing_page
+        description: "True if configured as landing page"
+      - name: is_checkout_page
+        description: "True if checkout flow page"
+      - name: is_conversion_page
+        description: "True if conversion/confirmation page"
+      - name: page_canonical_url
+        description: "Canonical URL"
+      - name: page_language
+        description: "Page language (ISO 639-1)"
+      - name: is_amp_page
+        description: "True if AMP (Accelerated Mobile Page)"
+      - name: site_hierarchy_level
+        description: "Depth in site hierarchy (1-10)"
+      - name: avg_page_load_time_seconds
+        description: "Average page load time"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: avg_page_views_per_session
+        description: "Average page views when page is in session"
+      - name: conversion_rate_pct
+        description: "Historical conversion rate for this page"
+      - name: bounce_rate_pct
+        description: "Historical bounce rate"
+      - name: web_property_id
+        description: "Web property ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "web_page_key <> '-1'"}
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source System"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: parent_page_id
+        description: "Business identifier of the page above this one in the site hierarchy; empty for a top-level page."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_ad_performance_daily__marketing
+    description: "Daily ad performance fact at ad grain for multi-platform digital advertising (Facebook, Google, LinkedIn). Tracks impressions, clicks, conversions, spend, and ROAS. Grain: one row per ad per day per platform. dbt composite model: Fact; key ad_performance_key is a hash of the grain (ad_id, date_key, platform); feed INTEGRATED_DB.MARKETING.stg_fact_ad_performance_daily."
+    config:
+      meta:
+        dq:
+          key: ad_performance_key
+          required: [ad_performance_key, ad_id, date_key, platform]
+          non_negative: [impressions, clicks, unique_clicks, engagement_count, video_views, video_avg_watch_time_seconds,
+            conversions]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_ad_performance_daily]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ad_performance_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: ad_key
+        description: "FK to MARKETING.DIM_AD Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad__marketing'), field: ad_key}
+      - name: ad_set_key
+        description: "FK to MARKETING.DIM_AD_SET Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_set'), field: ad_set_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: ad_account_key
+        description: "FK to MARKETING.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__marketing'), field: ad_account_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: performance_date
+        description: "Date of performance metrics"
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE (YYYYMMDD format)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: ad_id
+        description: "Business identifier; part of the key of the ad performance daily."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: ad_set_id
+        description: "Business identifier of the ad set; used to find `ad_set_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: ad_account_id
+        description: "Business identifier of the ad account; used to find `ad_account_key`."
+      - name: platform
+        description: "Advertising platform (Facebook, Google, LinkedIn)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: impressions
+        description: "Number of times ad was displayed"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: reach
+        description: "Number of unique users who saw ad"
+      - name: frequency
+        description: "Average times each person saw ad (impressions/reach)"
+      - name: clicks
+        description: "Number of clicks on ad"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: link_clicks
+        description: "Clicks specifically on links (subset of clicks)"
+      - name: inline_link_clicks
+        description: "Clicks on links within ad creative"
+      - name: unique_clicks
+        description: "Number of unique users who clicked"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: ctr
+        description: "Click-through rate (clicks/impressions)"
+      - name: unique_ctr
+        description: "Unique click-through rate"
+      - name: likes
+        description: "Post likes/reactions"
+      - name: shares
+        description: "Post shares"
+      - name: comments
+        description: "Post comments"
+      - name: follows
+        description: "Page follows from ad"
+      - name: engagement_count
+        description: "Total engagements (likes + shares + comments)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: engagement_rate
+        description: "Engagement rate (engagements/impressions)"
+      - name: video_views
+        description: "Video views"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: video_views_3s
+        description: "Video views at 3 seconds"
+      - name: video_views_10s
+        description: "Video views at 10 seconds"
+      - name: video_views_25pct
+        description: "Video views to 25% completion"
+      - name: video_views_50pct
+        description: "Video views to 50% completion"
+      - name: video_views_75pct
+        description: "Video views to 75% completion"
+      - name: video_views_95pct
+        description: "Video views to 95% completion"
+      - name: video_views_100pct
+        description: "Video views to 100% completion"
+      - name: video_avg_watch_time_seconds
+        description: "Average video watch time"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversions
+        description: "Total conversions (all types)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: conversion_rate
+        description: "Conversion rate (conversions/clicks)"
+      - name: purchase_conversions
+        description: "Purchase conversions"
+      - name: lead_conversions
+        description: "Lead generation conversions"
+      - name: signup_conversions
+        description: "Sign-up conversions"
+      - name: add_to_cart_conversions
+        description: "Add to cart conversions"
+      - name: view_content_conversions
+        description: "Content view conversions"
+      - name: initiate_checkout_conversions
+        description: "Checkout initiation conversions"
+      - name: spend_amount
+        description: "Total ad spend"
+      - name: currency_code
+        description: "Currency of spend amount"
+      - name: revenue_amount
+        description: "Revenue attributed to ads"
+      - name: cpm
+        description: "Cost per 1000 impressions"
+      - name: cpc
+        description: "Cost per click"
+      - name: cpa
+        description: "Cost per acquisition/conversion"
+      - name: cpl
+        description: "Cost per lead"
+      - name: roas
+        description: "Return on ad spend (revenue/spend)"
+      - name: roi_pct
+        description: "Return on investment percentage"
+      - name: view_through_conversions
+        description: "Conversions where user saw ad but did not click"
+      - name: click_through_conversions
+        description: "Conversions where user clicked on ad"
+      - name: total_orders
+        description: "Orders placed (links to FACT_ORDER)"
+      - name: total_revenue_from_orders
+        description: "Revenue from orders (links to FACT_ORDER)"
+      - name: unique_customers
+        description: "Unique customers acquired"
+      - name: source_system
+        description: "Source System"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_web_session
+    description: "Web analytics session-level fact derived from the event export. Sessionizes raw events and provides session-level engagement, conversion, and attribution metrics. Grain: one row per session. dbt composite model: Fact; key session_key is a hash of the grain (session_id, web_property_id); feed INTEGRATED_DB.MARKETING.stg_fact_web_session."
+    config:
+      meta:
+        dq:
+          key: session_key
+          required: [session_key, session_id, web_property_id]
+          non_negative: [event_count, session_duration_seconds, ecommerce_purchase_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_web_session]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: session_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (if user identified) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: device_key
+        description: "FK to REFERENCE_DATA.DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: landing_page_key
+        description: "FK to MARKETING.DIM_WEB_PAGE (landing page) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_page'), field: web_page_key}
+      - name: exit_page_key
+        description: "FK to MARKETING.DIM_WEB_PAGE (exit page) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_page'), field: web_page_key}
+      - name: channel_key
+        description: "FK to MARKETING.DIM_MARKETING_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_marketing_channel'), field: channel_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN (if attributed) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: session_start_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: session_start_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: session_id
+        description: "Session identifier (anonymous user ID plus session number)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: user_pseudo_id
+        description: "Anonymous user identifier (cookie-based)"
+      - name: ga_session_id
+        description: "Session ID"
+      - name: session_start_timestamp
+        description: "Session start timestamp"
+      - name: session_end_timestamp
+        description: "Session end timestamp (derived from last event)"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: landing_page_id
+        description: "Business identifier of the web page; used to find `landing_page_key`."
+      - name: exit_page_id
+        description: "Business identifier of the web page; used to find `exit_page_key`."
+      - name: channel_id
+        description: "Business identifier of the marketing channel; used to find `channel_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: traffic_source
+        description: "Traffic source (google, facebook, direct, etc.)"
+      - name: traffic_medium
+        description: "Traffic medium (organic, cpc, referral, email, etc.)"
+      - name: traffic_campaign
+        description: "Campaign name from UTM or auto-tagged"
+      - name: traffic_content
+        description: "UTM content parameter"
+      - name: traffic_term
+        description: "UTM term parameter (keywords)"
+      - name: gclid
+        description: "Google Click ID for Google Ads attribution"
+      - name: fbclid
+        description: "Facebook Click ID for Facebook Ads attribution"
+      - name: geo_country
+        description: "Country"
+      - name: geo_region
+        description: "Region/State"
+      - name: geo_city
+        description: "City"
+      - name: geo_continent
+        description: "Continent"
+      - name: device_category
+        description: "Device category (mobile, desktop, tablet)"
+      - name: device_mobile_brand_name
+        description: "Mobile device brand"
+      - name: device_mobile_model_name
+        description: "Mobile device model"
+      - name: device_operating_system
+        description: "Operating system"
+      - name: device_browser
+        description: "Browser"
+      - name: page_views
+        description: "Number of page views in session"
+      - name: unique_pages_viewed
+        description: "Number of unique pages viewed"
+      - name: screen_views
+        description: "Screen views (app events)"
+      - name: event_count
+        description: "Total events in session"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: engagement_time_msec
+        description: "User engagement time in milliseconds"
+      - name: session_duration_seconds
+        description: "Session duration in seconds"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_engaged_session
+        description: "True if session is engaged (>10s or 2+ pages or conversion)"
+      - name: is_bounce
+        description: "True if bounce (single page, <10s)"
+      - name: bounce_rate
+        description: "Bounce rate (0 or 1 for single session, aggregated for reports)"
+      - name: conversion_events
+        description: "Number of conversion events"
+      - name: key_events
+        description: "Number of key events (goals)"
+      - name: ecommerce_purchase_count
+        description: "Number of purchases in session"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: ecommerce_purchase_revenue
+        description: "Total purchase revenue"
+      - name: ecommerce_items_purchased
+        description: "Total items purchased"
+      - name: view_item_events
+        description: "Product view events"
+      - name: add_to_cart_events
+        description: "Add to cart events"
+      - name: begin_checkout_events
+        description: "Begin checkout events"
+      - name: is_new_user
+        description: "True if first session for user"
+      - name: is_returning_user
+        description: "True if returning user"
+      - name: user_lifetime_sessions
+        description: "Total lifetime sessions for this user"
+      - name: is_first_touch_session
+        description: "True if this is first session in customer journey"
+      - name: is_last_touch_session
+        description: "True if this is last session before conversion"
+      - name: days_since_last_session
+        description: "Days since previous session for this user"
+      - name: orders_placed
+        description: "Orders placed in session (links to FACT_ORDER)"
+      - name: support_tickets_created
+        description: "Support tickets created in session"
+      - name: web_property_id
+        description: "Web property ID"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: stream_id
+        description: "Web data stream ID"
+      - name: source_system
+        description: "Source System (system_google_analytics_4)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_web_event
+    description: "Raw event-level fact from a web analytics export. Highest granularity for web/app analytics with flexible event parameters. WARNING: Very high cardinality - billions of rows. Use FACT_WEB_SESSION for most analytics. Grain: one row per event occurrence. dbt composite model: Fact; key event_key is a hash of the grain (session_id, event_name, event_timestamp); feed INTEGRATED_DB.MARKETING.stg_fact_web_event."
+    config:
+      meta:
+        dq:
+          key: event_key
+          required: [event_key, session_id, event_name, event_timestamp]
+          non_negative: [page_view_count, item_quantity]
+          not_future: [event_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_web_event]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: event_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: web_event_key
+        description: "FK to MARKETING.DIM_WEB_EVENT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_event'), field: web_event_key}
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (if identified) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: web_page_key
+        description: "FK to MARKETING.DIM_WEB_PAGE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_page'), field: web_page_key}
+      - name: device_key
+        description: "FK to REFERENCE_DATA.DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT (if product identified) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: session_key
+        description: "FK to MARKETING.FACT_WEB_SESSION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_web_session'), field: session_key}
+              config: {where: "session_key <> '-1'"}
+      - name: event_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: event_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: event_timestamp
+        description: "Event timestamp (microsecond precision from the analytics export)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: event_name
+        description: "Event name (page_view, purchase, add_to_cart, etc.)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: user_pseudo_id
+        description: "Anonymous user identifier"
+      - name: session_id
+        description: "Session identifier (user_pseudo_id + ga_session_id)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: user_id
+        description: "User ID if user is authenticated"
+      - name: page_location
+        description: "Full page URL"
+      - name: page_referrer
+        description: "Referring page URL"
+      - name: web_page_id
+        description: "Business identifier of the web page; used to find `web_page_key`."
+      - name: page_title
+        description: "Page title"
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: platform
+        description: "Platform (web, ios, android)"
+      - name: app_info_id
+        description: "App bundle ID (for mobile apps)"
+      - name: app_info_version
+        description: "App version"
+      - name: event_params
+        description: "JSON object with all event parameters"
+      - name: engagement_time_msec
+        description: "Engagement time in milliseconds"
+      - name: session_engaged
+        description: "0 or 1 indicating session engagement"
+      - name: page_view_count
+        description: "Page view count within session"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: ecommerce_transaction_id
+        description: "Transaction/order ID"
+      - name: ecommerce_value
+        description: "Transaction value"
+      - name: ecommerce_tax
+        description: "Tax amount"
+      - name: ecommerce_shipping
+        description: "Shipping amount"
+      - name: ecommerce_currency
+        description: "Currency code"
+      - name: ecommerce_coupon
+        description: "Coupon code"
+      - name: ecommerce_items
+        description: "JSON array of items in transaction"
+      - name: item_id
+        description: "Product/item ID"
+      - name: item_name
+        description: "Product/item name"
+      - name: item_brand
+        description: "Product brand"
+      - name: item_category
+        description: "Product category"
+      - name: item_variant
+        description: "Product variant"
+      - name: item_price
+        description: "Item price"
+      - name: item_quantity
+        description: "Item quantity"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: video_provider
+        description: "Video provider (youtube, vimeo, etc.)"
+      - name: video_title
+        description: "Video title"
+      - name: video_url
+        description: "Video URL"
+      - name: video_current_time
+        description: "Video playback position (seconds)"
+      - name: video_duration
+        description: "Total video duration (seconds)"
+      - name: video_percent
+        description: "Video completion percentage"
+      - name: scroll_percent_depth
+        description: "Scroll depth percentage"
+      - name: file_extension
+        description: "Downloaded file extension"
+      - name: file_name
+        description: "Downloaded file name"
+      - name: link_url
+        description: "Download link URL"
+      - name: campaign_source
+        description: "Campaign source (UTM)"
+      - name: campaign_medium
+        description: "Campaign medium (UTM)"
+      - name: campaign_name
+        description: "Campaign name (UTM)"
+      - name: campaign_term
+        description: "Campaign term (UTM)"
+      - name: campaign_content
+        description: "Campaign content (UTM)"
+      - name: campaign_id
+        description: "Campaign ID"
+      - name: gclid
+        description: "Google Click ID"
+      - name: event_value_in_usd
+        description: "Event value in USD (for conversion events)"
+      - name: is_conversion_event
+        description: "True if this is a conversion event"
+      - name: is_key_event
+        description: "True if this is a key event (goal)"
+      - name: is_page_view
+        description: "True if page_view event"
+      - name: is_ecommerce_event
+        description: "True if e-commerce event"
+      - name: is_engagement_event
+        description: "True if user engagement event"
+      - name: geo_country
+        description: "Country"
+      - name: geo_region
+        description: "Region"
+      - name: geo_city
+        description: "City"
+      - name: privacy_info
+        description: "JSON with privacy/consent settings"
+      - name: ads_storage_status
+        description: "Ads storage consent status"
+      - name: analytics_storage_status
+        description: "Analytics storage consent status"
+      - name: order_id
+        description: "Order ID (links to FACT_ORDER if transaction mapped)"
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: web_property_id
+        description: "Web property ID"
+      - name: stream_id
+        description: "Web data stream ID"
+      - name: source_system
+        description: "Source System"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: web_event_id
+        description: "Identifier of the event as recorded by the web analytics tool."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_email_send
+    description: "Email marketing fact at message-recipient grain. Tracks email delivery, opens, clicks, conversions, and negative actions (bounces, unsubscribes, spam complaints). Integrates with FACT_ORDER for revenue attribution. Grain: one row per email sent to each recipient. dbt composite model: Fact; key email_send_key is a hash of the grain (message_id, source_system); feed INTEGRATED_DB.MARKETING.stg_fact_email_send."
+    config:
+      meta:
+        dq:
+          key: email_send_key
+          required: [email_send_key, message_id, source_system]
+          non_negative: [open_count, unique_opens, click_count, unique_clicks, time_to_open_minutes, time_to_click_minutes]
+          not_future: [send_timestamp]
+          ordered:
+          - [send_timestamp, delivered_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_email_send]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "send_timestamp <= delivered_timestamp"}
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: email_send_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: channel_key
+        description: "FK to MARKETING.DIM_MARKETING_CHANNEL (Email) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_marketing_channel'), field: channel_key}
+      - name: send_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: send_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: message_id
+        description: "Unique message identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: send_timestamp
+        description: "Email send timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: channel_id
+        description: "Business identifier of the marketing channel; used to find `channel_key`."
+      - name: subject_line
+        description: "Email subject line"
+      - name: from_email
+        description: "Sender email address"
+      - name: from_name
+        description: "Sender display name"
+      - name: to_email
+        description: "Recipient email address"
+      - name: email_platform
+        description: "Email service provider"
+      - name: email_template_id
+        description: "Template identifier"
+      - name: email_template_name
+        description: "Template name"
+      - name: is_automated_send
+        description: "True if automated/triggered email"
+      - name: is_transactional
+        description: "True if transactional email (order confirmation, password reset)"
+      - name: automation_workflow_id
+        description: "Automation workflow ID if applicable"
+      - name: ab_test_variant
+        description: "A/B test variant (A, B, C, Control)"
+      - name: delivery_status
+        description: "Delivery status (Sent, Delivered, Bounced, Deferred, Failed)"
+      - name: bounce_type
+        description: "Bounce type if bounced (Hard, Soft, Block)"
+      - name: bounce_reason
+        description: "Reason for bounce"
+      - name: bounce_category
+        description: "Bounce category (Invalid Domain, Mailbox Full, Spam Block)"
+      - name: delivered_timestamp
+        description: "Email delivered timestamp"
+      - name: bounced_timestamp
+        description: "Email bounced timestamp"
+      - name: opened
+        description: "True if email was opened"
+      - name: open_count
+        description: "Number of opens"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unique_opens
+        description: "Unique opens (0 or 1)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: first_open_timestamp
+        description: "First open timestamp"
+      - name: last_open_timestamp
+        description: "Last open timestamp"
+      - name: clicked
+        description: "True if any link was clicked"
+      - name: click_count
+        description: "Number of clicks"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: unique_clicks
+        description: "Unique clicks (0 or 1)"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: first_click_timestamp
+        description: "First click timestamp"
+      - name: last_click_timestamp
+        description: "Last click timestamp"
+      - name: clicked_urls
+        description: "JSON array of clicked URLs"
+      - name: unsubscribed
+        description: "True if recipient unsubscribed"
+      - name: unsubscribe_timestamp
+        description: "Unsubscribe timestamp"
+      - name: complained
+        description: "True if marked as spam"
+      - name: complaint_timestamp
+        description: "Spam complaint timestamp"
+      - name: time_to_open_minutes
+        description: "Minutes from send to first open"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: time_to_click_minutes
+        description: "Minutes from send to first click"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: device_type
+        description: "Device type used to open (Desktop, Mobile, Tablet)"
+      - name: email_client
+        description: "Email client (Gmail, Outlook, Apple Mail, etc.)"
+      - name: operating_system
+        description: "Operating system"
+      - name: geo_country
+        description: "Country from IP"
+      - name: geo_region
+        description: "Region from IP"
+      - name: geo_city
+        description: "City from IP"
+      - name: converted
+        description: "True if email led to conversion"
+      - name: conversion_timestamp
+        description: "Conversion timestamp"
+      - name: conversion_revenue
+        description: "Revenue attributed to this email"
+      - name: order_id
+        description: "Order ID if email led to purchase (links to FACT_ORDER)"
+      - name: email_list_id
+        description: "Mailing list ID"
+      - name: email_list_name
+        description: "Mailing list name"
+      - name: segment_id
+        description: "Segment ID"
+      - name: segment_name
+        description: "Segment name"
+      - name: source_system
+        description: "Source System (system_mailchimp, system_sendgrid, etc.)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: source_system_id
+        description: "Original message ID from source"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_attribution_touchpoint
+    description: "Multi-touch attribution fact capturing all customer marketing touchpoints across channels (paid ads, email, website, social). Enables first-touch, last-touch, linear, and data-driven attribution modeling. Links touchpoints to eventual conversions for journey analysis. Grain: one row per customer touchpoint. dbt composite model: Fact; key touchpoint_key is a hash of the grain (touchpoint_id, source_system); feed INTEGRATED_DB.MARKETING.stg_fact_attribution_touchpoint."
+    config:
+      meta:
+        dq:
+          key: touchpoint_key
+          required: [touchpoint_key, touchpoint_id, source_system]
+          non_negative: [engagement_time_seconds]
+          not_future: [touchpoint_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_attribution_touchpoint]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: touchpoint_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: campaign_key
+        description: "FK to REFERENCE_DATA.DIM_CAMPAIGN (nullable) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: channel_key
+        description: "FK to MARKETING.DIM_MARKETING_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_marketing_channel'), field: channel_key}
+      - name: device_key
+        description: "FK to REFERENCE_DATA.DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: ad_key
+        description: "FK to MARKETING.DIM_AD (if touchpoint is ad click) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad__marketing'), field: ad_key}
+      - name: web_page_key
+        description: "FK to MARKETING.DIM_WEB_PAGE (if touchpoint is website visit) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_web_page'), field: web_page_key}
+      - name: ad_account_key
+        description: "FK to MARKETING.DIM_AD_ACCOUNT Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ad_account__marketing'), field: ad_account_key}
+      - name: session_key
+        description: "FK to MARKETING.FACT_WEB_SESSION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_web_session'), field: session_key}
+              config: {where: "session_key <> '-1'"}
+      - name: email_send_key
+        description: "FK to MARKETING.FACT_EMAIL_SEND Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_email_send'), field: email_send_key}
+              config: {where: "email_send_key <> '-1'"}
+      - name: touchpoint_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: touchpoint_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: touchpoint_id
+        description: "Unique touchpoint identifier"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: touchpoint_timestamp
+        description: "Touchpoint occurrence timestamp"
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: channel_id
+        description: "Business identifier of the marketing channel; used to find `channel_key`."
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: ad_id
+        description: "Business identifier of the ad; used to find `ad_key`."
+      - name: web_page_id
+        description: "Business identifier of the web page; used to find `web_page_key`."
+      - name: touchpoint_type
+        description: "Touchpoint type (Ad Click, Ad Impression, Email Open, Email Click, Website Visit, Social Engagement, Direct Visit, Organic Search, Referral)"
+      - name: touchpoint_category
+        description: "Category (Paid, Organic, Owned, Earned)"
+      - name: interaction_type
+        description: "Interaction type (Click, View, Engagement)"
+      - name: source
+        description: "Traffic source (google, facebook, email, direct)"
+      - name: medium
+        description: "Traffic medium (cpc, organic, email, referral)"
+      - name: campaign_name
+        description: "Campaign name from UTM"
+      - name: content
+        description: "UTM content"
+      - name: term
+        description: "UTM term (keywords)"
+      - name: ad_platform
+        description: "Ad platform (Facebook, Google, LinkedIn)"
+      - name: ad_account_id
+        description: "Business identifier of the ad account; used to find `ad_account_key`."
+      - name: gclid
+        description: "Google Click ID"
+      - name: fbclid
+        description: "Facebook Click ID"
+      - name: email_message_id
+        description: "Email message ID"
+      - name: session_id
+        description: "Session ID"
+      - name: event_name
+        description: "Event name if applicable"
+      - name: touchpoint_position_in_journey
+        description: "Sequential position in customer journey (1, 2, 3...)"
+      - name: is_first_touch
+        description: "True if first touchpoint in customer journey"
+      - name: is_last_touch
+        description: "True if last touchpoint before conversion"
+      - name: is_converting_touch
+        description: "True if this touchpoint resulted in conversion"
+      - name: days_to_conversion
+        description: "Days from this touchpoint to conversion"
+      - name: hours_to_conversion
+        description: "Hours from this touchpoint to conversion"
+      - name: conversion_occurred
+        description: "True if customer eventually converted"
+      - name: conversion_timestamp
+        description: "Timestamp of conversion"
+      - name: conversion_type
+        description: "Type of conversion (Purchase, Lead, Signup, Download)"
+      - name: conversion_value
+        description: "Value of conversion"
+      - name: conversion_order_id
+        description: "Order ID if conversion was purchase (links to FACT_ORDER)"
+      - name: attribution_model
+        description: "Attribution model used (First Touch, Last Touch, Linear, Time Decay, Position Based, Data Driven)"
+      - name: attribution_credit_pct
+        description: "Percentage of conversion credit (0.0000-1.0000)"
+      - name: attributed_revenue
+        description: "Revenue attributed to this touchpoint"
+      - name: attributed_conversions
+        description: "Fractional conversions attributed"
+      - name: touchpoint_cost
+        description: "Cost of this touchpoint (from ad spend)"
+      - name: currency_code
+        description: "Currency code"
+      - name: engagement_time_seconds
+        description: "Time spent engaging with touchpoint"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: pages_viewed
+        description: "Pages viewed in session (for website visits)"
+      - name: geo_country
+        description: "Country"
+      - name: geo_region
+        description: "Region"
+      - name: geo_city
+        description: "City"
+      - name: touchpoints_before_this
+        description: "Number of touchpoints before this one in journey"
+      - name: touchpoints_after_this
+        description: "Number of touchpoints after this one (before conversion)"
+      - name: total_touchpoints_in_journey
+        description: "Total touchpoints in complete customer journey"
+      - name: journey_stage
+        description: "Stage in journey (Awareness, Consideration, Decision, Loyalty)"
+      - name: is_cross_device_journey
+        description: "True if customer used multiple devices in journey"
+      - name: is_cross_channel_journey
+        description: "True if customer engaged across multiple channels"
+      - name: source_system
+        description: "Source system for touchpoint data"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: source_touchpoint_id
+        description: "Original touchpoint ID from source"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: web_page_property_id
+        description: "Business identifier of the web page; used to find `web_page_key`."
+      - name: ad_account_platform
+        description: "Business identifier of the ad account; used to find `ad_account_key`."
+      - name: email_send_id
+        description: "Identifier of the email send that produced the touchpoint; empty for other channels."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+
+  - name: fact_customer_acquisition_monthly
+    description: "Customer acquisition by month: marketing spend, customers whose first order fell in the month, first-order value, revenue in the 90 days from the first order, blended cost per new customer (CAC) and 90-day revenue over spend. Needs the orders domain. dbt composite model: table built by its own SQL; key customer_acquisition_key is a hash of the grain (month_start_date); reads fact_order, fact_marketing_spend_daily, dim_date."
+    config:
+      meta:
+        dq:
+          key: customer_acquisition_key
+          required: [customer_acquisition_key, month_start_date]
+          non_negative: [new_customers]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+    columns:
+      - name: customer_acquisition_key
+        description: "Key of the row: one per month."
+        data_tests: [unique, not_null]
+      - name: month_start_date
+        description: "First day of the calendar month the row summarises."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: new_customers
+        description: "Customers whose first order falls in the month."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+
+  - name: fact_customer_touchpoint
+    description: "Multi-touch attribution fact capturing sequenced customer exposures and weights across channels. dbt composite model: Fact; key touchpoint_key is a hash of the grain (customer_id, session_id, touchpoint_sequence, date_key); feed INTEGRATED_DB.CUSTOMERS.stg_fact_customer_touchpoint."
+    config:
+      meta:
+        dq:
+          key: touchpoint_key
+          required: [touchpoint_key, customer_id, session_id, touchpoint_sequence, date_key]
+          non_negative: [lookback_window_days]
+          freshness: {column: load_timestamp}
+          dup_feed: [customers, stg_fact_customer_touchpoint]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: touchpoint_key
+        description: "Surrogate key for customer touchpoint Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: channel_key
+        description: "FK to REFERENCE_DATA.DIM_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_channel')", field: channel_key}
+      - name: campaign_key
+        description: "FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: creative_key
+        description: "FK to MARKETING.DIM_CREATIVE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_creative'), field: creative_key}
+      - name: promotion_key
+        description: "FK to MARKETING.DIM_PROMOTION when applicable Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_promotion')", field: promotion_key}
+      - name: offer_key
+        description: "FK to MARKETING.DIM_OFFER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_offer'), field: offer_key}
+      - name: device_key
+        description: "FK to REFERENCE_DATA.DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier; part of the key of the customer touchpoint."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE representing touch date"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME representing touch time"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: creative_id
+        description: "Business identifier of the creative; used to find `creative_key`."
+      - name: promotion_id
+        description: "Business identifier of the promotion; used to find `promotion_key`."
+      - name: offer_id
+        description: "Business identifier of the offer; used to find `offer_key`."
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: session_id
+        description: "Session identifier to sequence on-site touches"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: touchpoint_type
+        description: "Type (Impression, Click, View, Call, Chat, Visit)"
+      - name: touchpoint_stage
+        description: "Journey stage (Awareness, Consideration, Conversion, Loyalty)"
+      - name: touchpoint_sequence
+        description: "Ordinal sequence number within journey"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: lookback_window_days
+        description: "Attribution lookback window applied"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: attribution_model
+        description: "Model (First Touch, Last Touch, Linear, Data-Driven)"
+      - name: attribution_weight
+        description: "Weight contribution from this touch"
+      - name: is_primary_touch
+        description: "True when designated as primary touch for conversion"
+      - name: is_conversion_touch
+        description: "True when touch directly converted"
+      - name: conversion_value
+        description: "Revenue value attributed to this touch"
+      - name: conversion_id
+        description: "Conversion identifier when available"
+      - name: next_best_action
+        description: "Recommended follow-up action from decisioning engine"
+      - name: source_system
+        description: "Source platform (Attribution, CDP, Journey Orchestration)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_organic_performance
+    description: "One row per day, platform and page or post of unpaid search or social results."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: organic_performance_key
+          required: [organic_performance_key, organic_record_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_organic_performance]
+    columns:
+      - name: organic_performance_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: performance_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: organic_record_id
+        description: "Business identifier; part of the key of the organic performance."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."
+  - name: fact_event_registration
+    description: "One row per registration for an event or webinar."
+    data_tests:
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    config:
+      meta:
+        dq:
+          key: event_registration_key
+          required: [event_registration_key, registration_id]
+          freshness: {column: load_timestamp}
+          dup_feed: [marketing, stg_fact_event_registration]
+    columns:
+      - name: event_registration_key
+        description: "Surrogate primary key; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: campaign_key
+        description: "FK to DIM_CAMPAIGN; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: event_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: registered_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record has not arrived; the row is read again until it does."
+      - name: registration_id
+        description: "Business identifier; part of the key of the event registration."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: record_created_timestamp
+        description: "When the record was created."
+      - name: record_updated_timestamp
+        description: "When the record was last updated."
+      - name: source_system
+        description: "The system the record came from."
+      - name: batch_id
+        description: "Identifier of the load batch."

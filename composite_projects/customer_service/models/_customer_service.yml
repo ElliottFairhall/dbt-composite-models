@@ -1,0 +1,697 @@
+version: 2
+
+# Every link must find a row: the record, or the unknown member '-1'.
+models:
+  - name: fact_customer_interaction
+    description: "Customer interaction fact covering METADATA, digital, and engagement events across channels. dbt composite model: Fact; key interaction_key is a hash of the grain (source_system, interaction_id); feed INTEGRATED_DB.CUSTOMER_SERVICE.stg_fact_customer_interaction."
+    config:
+      meta:
+        dq:
+          key: interaction_key
+          required: [interaction_key, source_system, interaction_id]
+          non_negative: [event_count, duration_seconds]
+          not_future: [interaction_timestamp]
+          freshness: {column: load_timestamp}
+          dup_feed: [customer_service, stg_fact_customer_interaction]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: interaction_key
+        description: "Surrogate key for customer interaction Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to DIM_CUSTOMER Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: channel_key
+        description: "FK to DIM_CHANNEL Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_channel')", field: channel_key}
+      - name: device_key
+        description: "FK to DIM_DEVICE Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_device')", field: device_key}
+      - name: campaign_key
+        description: "Optional FK to MARKETING.DIM_CAMPAIGN Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_campaign')", field: campaign_key}
+      - name: promotion_key
+        description: "Optional FK to MARKETING.DIM_PROMOTION Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_promotion')", field: promotion_key}
+      - name: date_key
+        description: "Date surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: time_key
+        description: "Time surrogate key"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: channel_id
+        description: "Business identifier of the channel; used to find `channel_key`."
+      - name: device_id
+        description: "Business identifier of the device; used to find `device_key`."
+      - name: interaction_type
+        description: "Type (Website Visit, Support Ticket, Chat, Call, Social)"
+      - name: interaction_subtype
+        description: "Subtype or event name"
+      - name: session_id
+        description: "Session identifier for digital events"
+      - name: campaign_id
+        description: "Business identifier of the campaign; used to find `campaign_key`."
+      - name: promotion_id
+        description: "Business identifier of the promotion; used to find `promotion_key`."
+      - name: order_id
+        description: "Related order identifier when present"
+      - name: event_count
+        description: "Count of events aggregated in this record"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: duration_seconds
+        description: "Duration in seconds for the interaction"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: outcome_code
+        description: "Outcome (Resolved, Escalated, Converted)"
+      - name: satisfaction_score
+        description: "CSAT / NPS like score (1-10)"
+      - name: notes
+        description: "Free-form notes or transcript reference"
+      - name: source_system
+        description: "Source system capturing the interaction"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Record last update timestamp"
+      - name: interaction_id
+        description: "Business identifier; part of the key of the customer interaction."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: interaction_timestamp
+        description: "When the interaction took place, in UTC."
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments: {expression: "<= cast(current_timestamp + interval '1 day' as timestamp)"}
+              config: {severity: warn}
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: dim_ticket_category
+    description: "Ticket category/classification dimension with hierarchical support. Defines ticket types, priorities, and SLA targets for customer service analytics. Used for ticket routing and performance tracking. dbt composite model: Type 1 dimension; key ticket_category_key is a hash of the business key (category_id); feed INTEGRATED_DB.CUSTOMER_SERVICE.stg_dim_ticket_category."
+    config:
+      meta:
+        dq:
+          key: ticket_category_key
+          required: [ticket_category_key, category_id]
+          non_negative: [sla_first_response_minutes, sla_resolution_hours]
+          dup_feed: [customer_service, stg_dim_ticket_category]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: ticket_category_key}
+    columns:
+      - name: ticket_category_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: parent_category_key
+        description: "FK to parent category (self-referencing hierarchy) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ticket_category'), field: ticket_category_key}
+              config: {severity: warn, where: "parent_category_key <> '-1'"}
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: category_id
+        description: "Business identifier for category"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "ticket_category_key <> '-1'"}
+      - name: category_name
+        description: "Category display name"
+      - name: category_level
+        description: "Hierarchy level (1 = top level)"
+      - name: category_path
+        description: "Full hierarchy path (e.g., \"Technical > Software > Login Issues\")"
+      - name: category_type
+        description: "Type (Issue, Question, Feature Request, Bug, Complaint)"
+      - name: priority_default
+        description: "Default priority for this category (Low, Medium, High, Urgent)"
+      - name: department
+        description: "Responsible department"
+      - name: sla_first_response_minutes
+        description: "Target first response time in minutes"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: sla_resolution_hours
+        description: "Target resolution time in hours"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_active
+        description: "True if category is currently in use"
+      - name: description
+        description: "Category description and usage guidelines"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (help desk, chat or email platform)"
+      - name: parent_category_id
+        description: "Business identifier of the category above this one; empty for a top-level category."
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: ods_agent
+    description: "History of the agent: every version of each record, kept by the SCD2 materialisation and never rebuilt. dbt composite model: history table; reads stg_agent."
+    data_tests: [scd2_one_current_row, scd2_valid_range, scd2_contiguous_history,
+                 {history_matches_stage: {arguments: {stage: ref('stg_agent')}}}]
+  - name: dim_agent
+    description: "Support agent dimension (SCD2) extending REFERENCE_DATA.DIM_EMPLOYEE with customer service attributes. Tracks agent tier, specialties, team assignment, and performance metrics. Links to the help desk system's agent records. dbt composite model: Type 2 dimension; key agent_key is a hash of the business key (agent_id); feed INTEGRATED_DB.CUSTOMER_SERVICE.stg_dim_agent."
+    config:
+      meta:
+        dq:
+          key: agent_key
+          required: [agent_key, agent_id]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - has_unknown_member:
+          arguments: {column_name: agent_key}
+    columns:
+      - name: agent_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: employee_key
+        description: "FK to REFERENCE_DATA.DIM_EMPLOYEE (master employee record) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_employee')", field: employee_key}
+      - name: agent_durable_key
+        description: "The same for every version of one agent."
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: effective_from
+        description: "Start of the version's validity. The first version is opened back to 1900-01-01 so earlier events find it."
+      - name: effective_to
+        description: "End of the version's validity; 9999-12-31 on the unknown member."
+      - name: is_current
+        description: "True if current version"
+      - name: effective_from_date
+        description: "SCD2 start date"
+      - name: effective_to_date
+        description: "SCD2 end date (NULL = current)"
+      - name: md5_hash
+        description: "Hashdiff for SCD2 tracked attributes"
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: agent_id
+        description: "Business identifier for agent"
+        data_tests:
+          - not_null:
+              config: {severity: warn, where: "agent_key <> '-1'"}
+      - name: employee_id
+        description: "Business identifier of the employee; used to find `employee_key`."
+      - name: agent_name
+        description: "Agent full name"
+      - name: agent_email
+        description: "Agent email address"
+      - name: agent_role
+        description: "Agent role (Agent, Team Lead, Manager, Admin)"
+      - name: agent_tier
+        description: "Support tier (T1, T2, T3, Specialist)"
+      - name: specialties
+        description: "JSON array of agent specialties/skills"
+      - name: languages_supported
+        description: "JSON array of supported languages"
+      - name: certifications
+        description: "JSON array of certifications"
+      - name: team_name
+        description: "Support team name"
+      - name: team_id
+        description: "Support team ID"
+      - name: territory
+        description: "Assigned territory/region"
+      - name: shift
+        description: "Assigned shift (Day, Evening, Night, 24/7)"
+      - name: is_active
+        description: "True if agent is currently active"
+      - name: status
+        description: "Current status (Available, Busy, Away, Offline)"
+      - name: max_concurrent_tickets
+        description: "Maximum concurrent ticket capacity"
+      - name: average_resolution_time_hours
+        description: "Average ticket resolution time"
+      - name: average_csat_score
+        description: "Average customer satisfaction score (1-5)"
+      - name: total_tickets_resolved
+        description: "Lifetime tickets resolved"
+      - name: first_response_time_minutes
+        description: "Average first response time"
+      - name: hire_date
+        description: "Agent hire date"
+      - name: training_completion_date
+        description: "Training completion date"
+      - name: last_active_date
+        description: "Last active date"
+      - name: record_created_timestamp
+        description: "Record creation timestamp"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: source_system
+        description: "Source system (help desk, chat or email platform)"
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_support_ticket
+    description: "Support ticket fact (accumulating snapshot) from the help desk system. Tracks customer service requests with milestone timestamps (created, first response, solved, closed), SLA metrics, satisfaction scores, and resolution details. Links to REFERENCE_DATA.DIM_CUSTOMER (via ZENDESK_USER_ID) for customer 360. Supports agent productivity, SLA compliance, and customer satisfaction analytics. dbt composite model: Fact; key support_ticket_key is a hash of the grain (source_system, ticket_id); feed INTEGRATED_DB.CUSTOMER_SERVICE.stg_fact_support_ticket."
+    config:
+      meta:
+        dq:
+          key: support_ticket_key
+          required: [support_ticket_key, source_system, ticket_id]
+          non_negative: [time_to_first_response_minutes, time_to_resolution_hours, time_to_closed_hours, total_handle_time_minutes,
+            sla_breach_count, agent_touch_count, customer_reply_count, total_message_count, internal_note_count, reopen_count]
+          freshness: {column: load_timestamp}
+          dup_feed: [customer_service, stg_fact_support_ticket]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: support_ticket_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (unified customer) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: assigned_agent_key
+        description: "FK to CUSTOMER_SERVICE.DIM_AGENT (currently assigned) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_agent'), field: agent_key}
+      - name: created_by_agent_key
+        description: "FK to CUSTOMER_SERVICE.DIM_AGENT (agent who created) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_agent'), field: agent_key}
+      - name: category_key
+        description: "FK to CUSTOMER_SERVICE.DIM_TICKET_CATEGORY Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_ticket_category'), field: ticket_category_key}
+      - name: escalated_to_agent_key
+        description: "FK to agent escalated to Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_agent'), field: agent_key}
+      - name: product_key
+        description: "FK to PRODUCTS.DIM_PRODUCT (if product-related) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_products', 'dim_product')", field: product_key}
+      - name: created_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: first_response_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: solved_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: closed_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: created_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: ticket_id
+        description: "Ticket ID from support system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: ticket_number
+        description: "User-facing ticket number"
+      - name: customer_id
+        description: "Business identifier of the customer; used to find `customer_key`."
+      - name: assigned_agent_id
+        description: "Business identifier of the agent; used to find `assigned_agent_key`."
+      - name: created_by_agent_id
+        description: "Business identifier of the agent; used to find `created_by_agent_key`."
+      - name: category_id
+        description: "Business identifier of the ticket category; used to find `category_key`."
+      - name: ticket_type
+        description: "Type (Question, Incident, Problem, Task, Feature Request)"
+      - name: priority
+        description: "Priority (Low, Medium, High, Urgent)"
+      - name: severity
+        description: "Severity (Minor, Major, Critical)"
+      - name: status
+        description: "Status (New, Open, Pending, On Hold, Solved, Closed)"
+      - name: channel
+        description: "Contact channel (Email, Chat, Phone, Web Portal, Social Media, SMS)"
+      - name: sub_channel
+        description: "Sub-channel (Twitter, Facebook, WhatsApp)"
+      - name: created_timestamp
+        description: "Ticket creation timestamp"
+      - name: first_response_timestamp
+        description: "First agent response timestamp"
+      - name: solved_timestamp
+        description: "Ticket solved timestamp"
+      - name: closed_timestamp
+        description: "Ticket closed timestamp"
+      - name: last_update_timestamp
+        description: "Last update timestamp"
+      - name: time_to_first_response_minutes
+        description: "Minutes from creation to first response"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: time_to_resolution_hours
+        description: "Hours from creation to solved"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: time_to_closed_hours
+        description: "Hours from creation to closed"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: total_handle_time_minutes
+        description: "Total agent time spent on ticket"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: first_response_sla_breached
+        description: "True if first response SLA missed"
+      - name: resolution_sla_breached
+        description: "True if resolution SLA missed"
+      - name: sla_breach_count
+        description: "Number of SLA breaches"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: agent_touch_count
+        description: "Number of agent responses"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: customer_reply_count
+        description: "Number of customer replies"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: total_message_count
+        description: "Total messages in ticket"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: internal_note_count
+        description: "Internal notes/comments"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: reopen_count
+        description: "Number of times ticket was reopened"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_reopened
+        description: "True if ticket has been reopened"
+      - name: first_solve_date
+        description: "Date of first solve (before any reopens)"
+      - name: csat_score
+        description: "Customer satisfaction score (1-5)"
+      - name: csat_comment
+        description: "Customer satisfaction comment"
+      - name: csat_submitted_date
+        description: "Date CSAT survey submitted"
+      - name: assigned_team
+        description: "Assigned support team"
+      - name: escalation_level
+        description: "Escalation level (1, 2, 3, etc.)"
+      - name: is_escalated
+        description: "True if ticket was escalated"
+      - name: escalated_to_agent_id
+        description: "Business identifier of the agent; used to find `escalated_to_agent_key`."
+      - name: parent_ticket_id
+        description: "Parent ticket ID (for follow-ups)"
+      - name: merged_into_ticket_id
+        description: "Ticket ID this was merged into"
+      - name: is_merged
+        description: "True if ticket was merged"
+      - name: is_first_ticket
+        description: "True if customer's first ticket"
+      - name: customer_total_tickets
+        description: "Customer's total ticket count at creation"
+      - name: account_value
+        description: "Account value/LTV of customer"
+      - name: product_id
+        description: "Business identifier of the product; used to find `product_key`."
+      - name: order_id
+        description: "Related order ID (links to ORDERS.FACT_ORDER)"
+      - name: is_open
+        description: "True if ticket is currently open"
+      - name: is_solved
+        description: "True if ticket is solved"
+      - name: is_closed
+        description: "True if ticket is closed"
+      - name: is_pending
+        description: "True if waiting on customer"
+      - name: tags
+        description: "JSON array of ticket tags"
+      - name: keywords
+        description: "Extracted keywords for search/analytics"
+      - name: subject
+        description: "Ticket subject line"
+      - name: description
+        description: "Full ticket description (first message)"
+      - name: description_length
+        description: "Character length of description"
+      - name: sentiment_score
+        description: "Sentiment score (-1 to 1, negative to positive)"
+      - name: sentiment_category
+        description: "Sentiment category (Negative, Neutral, Positive)"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source system (help desk, chat or email platform)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."
+  - name: fact_ticket_message
+    description: "Ticket message/comment fact at message grain from the help desk system. Captures all messages, notes, and interactions within support tickets. Includes sentiment analysis, response time tracking, and content analytics. Enables conversation analysis, agent communication patterns, and customer sentiment trending. dbt composite model: Fact; key ticket_message_key is a hash of the grain (source_system, message_id); feed INTEGRATED_DB.CUSTOMER_SERVICE.stg_fact_ticket_message."
+    config:
+      meta:
+        dq:
+          key: ticket_message_key
+          required: [ticket_message_key, source_system, message_id]
+          non_negative: [word_count, attachment_count, time_since_last_message_minutes]
+          freshness: {column: load_timestamp}
+          dup_feed: [customer_service, stg_fact_ticket_message]
+    data_tests:
+      - dq_rules:
+          config: {severity: warn}
+      - dbt_utils.recency:
+          arguments: {datepart: hour, field: load_timestamp, interval: 48}
+          config: {severity: warn}
+    columns:
+      - name: ticket_message_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+        data_tests: [unique, not_null]
+      - name: support_ticket_key
+        description: "FK to CUSTOMER_SERVICE.FACT_SUPPORT_TICKET Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fact_support_ticket'), field: support_ticket_key}
+              config: {where: "support_ticket_key <> '-1'"}
+      - name: author_agent_key
+        description: "FK to CUSTOMER_SERVICE.DIM_AGENT (if agent) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_agent'), field: agent_key}
+      - name: author_customer_key
+        description: "FK to REFERENCE_DATA.DIM_CUSTOMER (if customer) Text hash in the composite models; -1 when unknown."
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_shared', 'dim_customer')", field: customer_key}
+      - name: message_date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_date')", field: date_key}
+              config: {severity: warn}
+      - name: message_time_key
+        description: "FK to REFERENCE_DATA.DIM_TIME"
+        data_tests:
+          - relationships:
+              arguments: {to: "source('pub_reference_data', 'dim_time')", field: time_key}
+              config: {severity: warn}
+      - name: has_unresolved_link
+        description: "True while a linked record had not arrived; the row is read again on every later run until it does."
+      - name: load_timestamp
+        description: "When the row reached staging; picks the latest row and drives the freshness check."
+      - name: message_id
+        description: "Message ID from support system"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: ticket_id
+        description: "Parent ticket ID (links to FACT_SUPPORT_TICKET)"
+      - name: message_sequence
+        description: "Message sequence number within ticket"
+      - name: message_timestamp
+        description: "Message creation timestamp"
+      - name: author_type
+        description: "Author type (Agent, Customer, System)"
+      - name: author_agent_id
+        description: "Business identifier of the agent; used to find `author_agent_key`."
+      - name: author_customer_id
+        description: "Business identifier of the customer; used to find `author_customer_key`."
+      - name: message_type
+        description: "Message type (Reply, Note, Internal Comment, System Message)"
+      - name: is_public
+        description: "True if visible to customer"
+      - name: is_internal
+        description: "True if internal note (agent-only)"
+      - name: is_automated
+        description: "True if automated/bot message"
+      - name: message_body
+        description: "Full message body"
+      - name: message_body_plain_text
+        description: "Plain text version (no HTML)"
+      - name: message_length
+        description: "Character count of message"
+      - name: word_count
+        description: "Word count"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: attachment_count
+        description: "Number of attachments"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: attachment_urls
+        description: "JSON array of attachment URLs"
+      - name: has_attachments
+        description: "True if message has attachments"
+      - name: channel
+        description: "Message channel (Email, Chat, Phone Note, SMS)"
+      - name: via_reference
+        description: "Channel reference (email address, phone number)"
+      - name: sentiment_score
+        description: "Sentiment score (-1 to 1)"
+      - name: sentiment_category
+        description: "Sentiment (Negative, Neutral, Positive)"
+      - name: urgency_score
+        description: "Detected urgency level (0-1)"
+      - name: intent_primary
+        description: "Primary detected intent"
+      - name: intent_confidence
+        description: "ML confidence score (0-1)"
+      - name: time_since_last_message_minutes
+        description: "Minutes since previous message in ticket"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: is_first_response
+        description: "True if first agent response to ticket"
+      - name: email_from
+        description: "From email address"
+      - name: email_to
+        description: "To email address"
+      - name: email_cc
+        description: "CC email addresses"
+      - name: email_subject
+        description: "Email subject"
+      - name: status_change_from
+        description: "Ticket status before message"
+      - name: status_change_to
+        description: "Ticket status after message"
+      - name: did_change_status
+        description: "True if message changed ticket status"
+      - name: loaded_timestamp
+        description: "ETL load timestamp"
+      - name: source_system
+        description: "Source system (help desk, chat or email platform)"
+        data_tests:
+          - not_null:
+              config: {severity: warn}
+      - name: batch_id
+        description: "ETL batch identifier"
+      - name: is_deleted
+        description: "True when the source has deleted the row. The row is kept; totals and current lists leave it out."

@@ -1,0 +1,247 @@
+version: 2
+
+models:
+
+  - name: dt_activity_metrics
+    description: "Sales activity by month, department and activity type: counts completed and overdue, calls connected, meeting and email measures. Grain: one row per year, month_number, department, activity_type, activity_category. Dynamic table in the reporting project; reads dim_date, fact_sales_activity, dim_employee."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: department
+        description: "Department, or 'Unassigned' when empty."
+      - name: activity_type
+        description: "Activity type (Call, Email, Meeting, Task, LinkedIn Message)"
+      - name: activity_category
+        description: "Category (Prospecting, Discovery, Demo, Negotiation, Follow-up)"
+      - name: total_activities
+        description: "Number of rows with sales activity key."
+      - name: completed_activities
+        description: "Total 1 when is completed is None, otherwise 0."
+      - name: overdue_activities
+        description: "Total 1 when is overdue is None, otherwise 0."
+      - name: cadence_activities
+        description: "Total 1 when is cadence activity is None, otherwise 0."
+      - name: marketing_attributed_activities
+        description: "Total 1 when is marketing attributed is None, otherwise 0."
+      - name: avg_call_duration_seconds
+        description: "Average call duration seconds when activity type is 'Call', otherwise empty."
+      - name: connected_calls
+        description: "Total 1 when call result is 'Connected', otherwise 0."
+      - name: avg_meeting_duration_minutes
+        description: "Average meeting duration minutes when activity type is 'Meeting', otherwise empty."
+      - name: emails_opened
+        description: "Total 1 when is email opened is None, otherwise 0."
+      - name: emails_clicked
+        description: "Total 1 when is email clicked is None, otherwise 0."
+      - name: emails_bounced
+        description: "Total 1 when is email bounced is None, otherwise 0."
+      - name: tasks_completed
+        description: "Total 1 when is task completed is None, otherwise 0."
+      - name: completion_rate
+        description: "Total 1 when is completed is None, otherwise 0 divided by number of rows with sales activity key (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_forecast_accuracy
+    description: "Sales forecast accuracy by month and forecast category: open pipeline, forecast, win probability and the revenue actually won, with the variance. Grain: one row per year, month_number, forecast_category. Dynamic table in the reporting project; reads dim_date, fact_pipeline_snapshot_daily."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: forecast_category
+        description: "Forecast category on snapshot date"
+      - name: open_opportunity_count
+        description: "0 when open opportunity count is empty, otherwise open opportunity count."
+      - name: total_pipeline_amount
+        description: "0 when total pipeline amount is empty, otherwise total pipeline amount."
+      - name: total_forecast_amount
+        description: "0 when total forecast amount is empty, otherwise total forecast amount."
+      - name: avg_win_probability
+        description: "Average win probability."
+      - name: avg_days_to_close
+        description: "Average days to close."
+      - name: won_deal_count
+        description: "0 when won deal count is empty, otherwise won deal count."
+      - name: actual_won_revenue
+        description: "0 when won revenue is empty, otherwise won revenue."
+      - name: forecast_variance
+        description: "0 when total forecast amount is empty, otherwise total forecast amount less 0 when won revenue is empty, otherwise won revenue."
+      - name: forecast_accuracy_rate
+        description: "0 when won revenue is empty, otherwise won revenue divided by total forecast amount when total forecast amount is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_pipeline_summary
+    description: "The sales pipeline by stage: opportunities, total and probability-weighted value, and average deal size. Grain: one row per stage_key. Dynamic table in the reporting project; reads dim_opportunity_stage, fact_pipeline_snapshot_daily."
+    columns:
+      - name: stage_key
+        description: "FK to SALES_CRM.DIM_OPPORTUNITY_STAGE (current stage on snapshot date) Text hash in the composite models; -1 when unknown."
+      - name: stage_name
+        description: "Stage name, or 'Unknown stage' when empty."
+      - name: stage_order
+        description: "Sequential stage order in sales process (1, 2, 3...)"
+      - name: default_probability_pct
+        description: "Default win probability for this stage (0-100)"
+      - name: opportunity_count
+        description: "Number of rows with snapshot key."
+      - name: total_amount
+        description: "Total amount."
+      - name: total_weighted_amount
+        description: "Total weighted amount."
+      - name: avg_amount_per_opportunity
+        description: "Average amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_sales_activity_metrics
+    description: "Weekly activity of each sales rep: calls, emails and meetings, deals won and revenue, and activities per won deal. Grain: one row per report_week, rep_name, department. Dynamic table in the reporting project; reads fact_sales_activity, dim_employee, dim_opportunity."
+    columns:
+      - name: report_week
+        description: "Report week."
+      - name: rep_name
+        description: "Full name, or 'Unassigned' when empty."
+      - name: department
+        description: "Department name"
+      - name: call_count
+        description: "0 when call count is empty, otherwise call count."
+      - name: email_count
+        description: "0 when email count is empty, otherwise email count."
+      - name: meeting_count
+        description: "0 when meeting count is empty, otherwise meeting count."
+      - name: total_activities
+        description: "0 when total activities is empty, otherwise total activities."
+      - name: won_deal_count
+        description: "0 when won deal count is empty, otherwise won deal count."
+      - name: won_revenue
+        description: "0 when won revenue is empty, otherwise won revenue."
+      - name: activities_per_won_deal
+        description: "0 when total activities is empty, otherwise total activities divided by won deal count (empty when that is zero)."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_sales_velocity
+    description: "How opportunities move between stages each month: transitions and the average, shortest and longest time spent in the stage. Grain: one row per year, month_number, from_stage, to_stage. Dynamic table in the reporting project; reads dim_date, dim_opportunity_stage, fact_opportunity_stage_change."
+    columns:
+      - name: year
+        description: "Calendar year"
+      - name: month_number
+        description: "Month number (1-12)"
+      - name: month_name
+        description: "Full month name"
+      - name: from_stage
+        description: "Stage name, or '(new)' when empty."
+      - name: to_stage
+        description: "Stage name, or 'Unknown stage' when empty."
+      - name: transition_count
+        description: "Number of rows with stage change key."
+      - name: avg_days_in_stage
+        description: "Average days in previous stage."
+      - name: min_days_in_stage
+        description: "Earliest days in previous stage."
+      - name: max_days_in_stage
+        description: "Latest days in previous stage."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_lead_funnel_monthly
+    description: "Lead funnel by month and lead source: leads, how many qualified and how many converted. Grain: one row per month_start_date, lead_source. Dynamic table in the reporting project; reads dim_lead."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of created date."
+      - name: lead_source
+        description: "Lead source."
+      - name: lead_count
+        description: "Number of rows."
+      - name: qualified_count
+        description: "Total 1 when not (qualified date is empty), otherwise 0."
+      - name: converted_count
+        description: "Total 1 when not (converted date is empty), otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_quote_conversion_monthly
+    description: "Quotes by month, status and currency: how many were issued and their value, for seeing how many convert. Grain: one row per month_start_date, quote_status, currency_code. Dynamic table in the reporting project; reads fact_quote, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of quote date."
+      - name: quote_status
+        description: "The quote status in lower case."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: quote_count
+        description: "Number of distinct quote ID."
+      - name: quoted_amount
+        description: "Total line total amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_pipeline_by_territory
+    description: "Open and won opportunities by territory, region and currency: count and value. Grain: one row per territory_name, region, currency_code. Dynamic table in the reporting project; reads dim_opportunity, dim_account, dim_territory."
+    columns:
+      - name: territory_name
+        description: "Territory name."
+      - name: region
+        description: "Region."
+      - name: currency_code
+        description: "ISO 4217 currency code"
+      - name: open_count
+        description: "Total 0 when O.IS_CLOSED, otherwise 1."
+      - name: open_amount
+        description: "Total 0 when O.IS_CLOSED, otherwise amount."
+      - name: won_amount
+        description: "Total amount when O.IS_WON, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_commission_monthly
+    description: "Sales commission by month, status and currency: number of commissions, the base amount and the commission amount. Grain: one row per month_start_date, commission_status, currency_code. Dynamic table in the reporting project; reads fact_commission, dim_currency."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period start date."
+      - name: commission_status
+        description: "Commission status."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: commission_count
+        description: "Number of rows."
+      - name: base_amount
+        description: "Total base amount."
+      - name: commission_amount
+        description: "Total commission amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_forecast_submissions
+    description: "Forecasts submitted by each territory by period, submission date and forecast category. Grain: one row per territory_name, currency_code, period_start_date, submitted_date, forecast_category. Dynamic table in the reporting project; reads fact_forecast_submission, dim_territory, dim_currency."
+    columns:
+      - name: territory_name
+        description: "Territory name."
+      - name: currency_code
+        description: "ISO 4217 currency code (USD, EUR, GBP, JPY, etc.)"
+      - name: period_start_date
+        description: "Period start date."
+      - name: submitted_date
+        description: "Submitted date."
+      - name: forecast_category
+        description: "Forecast category."
+      - name: forecast_amount
+        description: "Total forecast amount."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

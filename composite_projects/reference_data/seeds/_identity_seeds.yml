@@ -1,0 +1,19 @@
+version: 2
+
+# A person's decisions about customer matching. Add a row per pair; nothing else is edited.
+seeds:
+  - name: customer_match_override
+    description: "Pairs of customer records a person has linked or split. These beat the matching rules."
+    config:
+      column_types:
+        left_source_system: varchar
+        left_customer_id: varchar
+        right_source_system: varchar
+        right_customer_id: varchar
+        action: varchar
+        reason: varchar
+    columns:
+      - name: action
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['link', 'split']}

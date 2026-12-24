@@ -1,0 +1,5 @@
+models:
+- dim_product
+- fact_budget_daily
+- fact_inventory
+- fact_price

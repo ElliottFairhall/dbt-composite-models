@@ -1,0 +1,153 @@
+# Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
+# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/SALES_CRM/V064__semantic_models/sales_crm_semantic_model.yaml
+name: sales_crm_semantic_model
+description: Semantic model for Sales CRM domain, covering opportunities, pipeline, and activities.
+tables:
+- name: pipeline_snapshot
+  description: Daily snapshot of sales pipeline opportunities.
+  base_table:
+    database: MODELS_DB
+    schema: SALES_CRM
+    table: FACT_PIPELINE_SNAPSHOT_DAILY
+  primary_key:
+    columns:
+    - SNAPSHOT_KEY
+  time_dimensions:
+  - name: snapshot_date
+    expr: SNAPSHOT_DATE
+    data_type: DATE
+  dimensions:
+  - name: opportunity_id
+    expr: OPPORTUNITY_ID
+    data_type: VARCHAR
+  - name: stage_name
+    expr: CURRENT_STAGE_NAME
+    data_type: VARCHAR
+    sample_values:
+    - Prospecting
+    - Qualification
+    - Proposal
+    - Negotiation
+    - Closed Won
+    - Closed Lost
+  - name: owner_key
+    expr: OWNER_KEY
+    data_type: VARCHAR
+  - name: is_won
+    expr: IS_WON
+    data_type: BOOLEAN
+  - name: is_open
+    expr: IS_OPEN
+    data_type: BOOLEAN
+  - name: is_closed
+    expr: IS_CLOSED
+    data_type: BOOLEAN
+  facts:
+  - name: amount
+    expr: AMOUNT
+    data_type: NUMBER
+    synonyms:
+    - value
+    - deal_size
+  - name: probability
+    expr: PROBABILITY_PCT
+    data_type: NUMBER
+  metrics:
+  - name: pipeline_value
+    expr: SUM(CASE WHEN is_open = TRUE THEN amount ELSE 0 END)
+    description: Total value of open opportunities.
+    synonyms:
+    - funnel_value
+    - open_pipeline
+  - name: won_revenue
+    expr: SUM(CASE WHEN is_won = TRUE THEN amount ELSE 0 END)
+    description: Total revenue from won deals.
+    synonyms:
+    - bookings
+    - closed_won_revenue
+  - name: win_rate
+    expr: COUNT(CASE WHEN is_won = TRUE THEN 1 END) / NULLIF(COUNT(CASE WHEN is_closed = TRUE THEN 1 END), 0)
+    description: Percentage of closed deals that were won.
+    synonyms:
+    - conversion_rate
+- name: opportunities
+  description: Opportunity dimension attributes.
+  base_table:
+    database: MODELS_DB
+    schema: SALES_CRM
+    table: DIM_OPPORTUNITY
+  primary_key:
+    columns:
+    - OPPORTUNITY_KEY
+  dimensions:
+  - name: opportunity_key
+    expr: OPPORTUNITY_KEY
+    data_type: VARCHAR
+  - name: opportunity_name
+    expr: OPPORTUNITY_NAME
+    data_type: VARCHAR
+  - name: type
+    expr: OPPORTUNITY_TYPE
+    data_type: VARCHAR
+    sample_values:
+    - New Business
+    - Existing Business
+    - Renewal
+    - Upgrade
+- name: quota_attainment
+  description: "Won business against quota per seller, period and quota type."
+  base_table:
+    database: MODELS_DB
+    schema: SALES_CRM
+    table: FACT_QUOTA_ATTAINMENT
+  primary_key:
+    columns:
+    - QUOTA_ATTAINMENT_KEY
+  time_dimensions:
+  - name: quota_period_start_date
+    expr: QUOTA_PERIOD_START_DATE
+    data_type: DATE
+  dimensions:
+  - name: owner_key
+    expr: OWNER_KEY
+    data_type: VARCHAR
+  - name: team_name
+    expr: TEAM_NAME
+    data_type: VARCHAR
+  - name: territory_name
+    expr: TERRITORY_NAME
+    data_type: VARCHAR
+  - name: quota_type
+    expr: QUOTA_TYPE
+    data_type: VARCHAR
+  - name: quota_period_name
+    expr: QUOTA_PERIOD_NAME
+    data_type: VARCHAR
+  facts:
+  - name: quota_target
+    expr: QUOTA_TARGET
+    data_type: NUMBER
+  - name: achieved
+    expr: ACHIEVED
+    data_type: NUMBER
+  - name: won_amount
+    expr: WON_AMOUNT
+    data_type: NUMBER
+  metrics:
+  - name: attainment
+    expr: SUM(achieved) / NULLIF(SUM(quota_target), 0)
+    description: "Achieved over quota; filter on one quota type."
+    synonyms:
+    - quota_attainment
+  - name: sellers_at_quota_rate
+    expr: AVG(CASE WHEN achieved >= quota_target THEN 1 ELSE 0 END)
+    description: "Share of quotas met."
+relationships:
+- name: pipeline_to_opportunities
+  left_table: pipeline_snapshot
+  right_table: opportunities
+  relationship_columns:
+  - left_column: opportunity_key
+    right_column: opportunity_key
+  relationship_type: many_to_one
+  join_type: left_outer

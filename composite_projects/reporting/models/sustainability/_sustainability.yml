@@ -1,0 +1,22 @@
+version: 2
+
+models:
+
+  - name: dt_emissions_monthly
+    description: "Emissions by month, location and scope: energy used, emissions (tonnes of carbon dioxide equivalent) and the part estimated. Grain: one row per month_start_date, location_name, emission_scope. Dynamic table in the reporting project; reads fact_emission, dim_location."
+    columns:
+      - name: month_start_date
+        description: "First day of the month of period start date."
+      - name: location_name
+        description: "Location name"
+      - name: emission_scope
+        description: "Emission scope."
+      - name: energy_kwh
+        description: "Total energy kwh."
+      - name: emissions_tco2e
+        description: "Total emissions tco2e."
+      - name: estimated_tco2e
+        description: "Total emissions tco2e when F.IS_ESTIMATED, otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}

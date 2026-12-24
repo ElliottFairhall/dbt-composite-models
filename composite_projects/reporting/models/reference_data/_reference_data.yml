@@ -1,0 +1,163 @@
+version: 2
+
+models:
+
+  - name: dt_customer_value_segments
+    description: "Each customer placed in value, recency and engagement bands, for segmentation. Grain: one row per customer_key. Dynamic table in the reporting project; reads dim_customer."
+    columns:
+      - name: customer_key
+        description: "Surrogate primary key Text hash in the composite models; -1 when unknown."
+      - name: customer_id
+        description: "Stable business customer identifier"
+      - name: customer_status
+        description: "Customer status (Active, Inactive, Suspended, Closed) - Type 2"
+      - name: lifecycle_stage
+        description: "Journey stage (Prospect, New, Active, At-Risk, Churned) - Type 2"
+      - name: customer_segment
+        description: "Marketing segment (Type 2)"
+      - name: rfm_segment
+        description: "RFM segment label"
+      - name: recency_days
+        description: "Days since last purchase"
+      - name: frequency_score
+        description: "RFM frequency score (1-10)"
+      - name: monetary_score
+        description: "RFM monetary score (1-10)"
+      - name: total_lifetime_value
+        description: "Total revenue across all time for customer"
+      - name: preferred_language
+        description: "Preferred language (ISO 639-1)"
+      - name: preferred_contact_method
+        description: "Preferred communication channel"
+      - name: time_zone
+        description: "IANA time zone"
+      - name: record_updated_timestamp
+        description: "Last update timestamp"
+      - name: value_bucket
+        description: "'High' for a lifetime value of 1,000 or more, 'Medium' for 250 or more, otherwise 'Low'. 'Unknown' when there is no lifetime value."
+      - name: recency_bucket
+        description: "Days since the last order: 'Active (<=30d)', 'Warm (31-90d)', 'Cooling (91-180d)' or 'Dormant (>180d)'. 'Unknown' when the customer has never ordered."
+      - name: engagement_class
+        description: "From the frequency and monetary scores: 'Champions' when both are 8 or more, 'Loyal' when both are 5 or more, 'At Risk' when both are 3 or less, otherwise 'Neutral'."
+      - name: email_opt_in_flag
+        description: "1 when COALESCE(DC.EMAIL_OPT_IN, FALSE), otherwise 0."
+      - name: sms_opt_in_flag
+        description: "1 when COALESCE(DC.SMS_OPT_IN, FALSE), otherwise 0."
+      - name: phone_opt_in_flag
+        description: "1 when COALESCE(DC.PHONE_OPT_IN, FALSE), otherwise 0."
+      - name: push_opt_in_flag
+        description: "1 when COALESCE(DC.PUSH_NOTIFICATION_OPT_IN, FALSE), otherwise 0."
+      - name: is_churn_risk
+        description: "1 when lifecycle stage is one of 'At-Risk', 'Churned', otherwise 0."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_location_capacity_utilization
+    description: "Daily trading at each location against its capacity and size: orders, units, sales, average ticket, orders per unit of capacity and revenue per square foot. Grain: one row per date_key, location_key. Dynamic table in the reporting project; reads fact_order, dim_location, dim_date."
+    columns:
+      - name: date_key
+        description: "FK to REFERENCE_DATA.DIM_DATE"
+      - name: order_date
+        description: "Full date."
+      - name: location_key
+        description: "FK to REFERENCE_DATA.DIM_LOCATION Text hash in the composite models; -1 when unknown."
+      - name: location_name
+        description: "Location name"
+      - name: brand
+        description: "Brand/concept name"
+      - name: market
+        description: "Market/DMA"
+      - name: location_tier
+        description: "Grade the business gives the site, for example Flagship, Standard or Express."
+      - name: square_footage
+        description: "Total square footage"
+      - name: capacity
+        description: "Capacity then."
+      - name: capacity_unit
+        description: "Unit of capacity, for example Seats, Beds, Pallets, Square Metres or Desks."
+      - name: is_weekend
+        description: "True if Saturday or Sunday"
+      - name: order_count
+        description: "Order count."
+      - name: units_sold
+        description: "Units sold."
+      - name: sales_amount
+        description: "Sales amount."
+      - name: avg_ticket
+        description: "Sales amount divided by order count (empty when that is zero) when order count is above 0, otherwise empty."
+      - name: orders_per_capacity_unit
+        description: "Order count divided by capacity then (empty when that is zero) when capacity then is above 0, otherwise empty."
+      - name: revenue_per_sqft
+        description: "Sales amount divided by square footage (empty when that is zero) when square footage is above 0, otherwise empty."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: vw_business_unit_hierarchy
+    description: "The business unit tree: each unit with its segment, domain, region, owner and parent, its level and its path from the top. Grain: one row per business_unit_key. View in the reporting project; reads dim_business_unit."
+    columns:
+      - name: business_unit_key
+        description: "Surrogate key for business unit Text hash in the composite models; -1 when unknown."
+      - name: business_unit_id
+        description: "Natural identifier (e.g., BU001)"
+      - name: business_unit_name
+        description: "Business unit name"
+      - name: business_segment
+        description: "Segment (Corporate, Franchise, Digital, Supply Chain)"
+      - name: domain
+        description: "Owning domain (F_AND_B, MARKETING, etc.)"
+      - name: region
+        description: "Optional geographic responsibility"
+      - name: owner_name
+        description: "Business owner"
+      - name: owner_email
+        description: "Business owner email"
+      - name: parent_business_unit_id
+        description: "Business unit ID."
+      - name: parent_business_unit_name
+        description: "Business unit name."
+      - name: parent_domain
+        description: "Domain."
+      - name: is_active
+        description: "Active flag"
+      - name: start_date
+        description: "Effective start date"
+      - name: end_date
+        description: "Effective end date"
+      - name: hierarchy_level
+        description: "Hierarchy level."
+      - name: hierarchy_path
+        description: "Hierarchy path."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
+
+  - name: dt_targets_by_org_unit
+    description: "Targets set for each part of the organisation by measure and period, with the unit and the direction in which the target is good. Grain: one row per measure_name, org_unit_name, period_type, period_start_date. Dynamic table in the reporting project; reads fact_target, dim_org_unit."
+    columns:
+      - name: measure_category
+        description: "Measure category."
+      - name: measure_name
+        description: "Measure name."
+      - name: org_unit_name
+        description: "Org unit name."
+      - name: org_unit_type
+        description: "Org unit type."
+      - name: parent_org_unit_name
+        description: "Org unit name."
+      - name: period_type
+        description: "Period type."
+      - name: period_start_date
+        description: "Period start date."
+      - name: period_end_date
+        description: "Period end date."
+      - name: target_value
+        description: "Target value."
+      - name: unit_of_measure
+        description: "Unit of measure."
+      - name: target_direction
+        description: "Target direction."
+    data_tests:
+      - has_rows:
+          config: {severity: warn}
