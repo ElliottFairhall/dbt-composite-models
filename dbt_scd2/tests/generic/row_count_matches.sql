@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% test row_count_matches(model, compare_model, tolerance_pct=0) %}
 with a as (select count(*) as n from {{ model }}),
      b as (select count(*) as n from {{ compare_model }})

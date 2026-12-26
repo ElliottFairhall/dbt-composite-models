@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% macro get_model_meta(relation, key, default=none) %}
   {% if execute %}
     {% for n in graph.nodes.values()

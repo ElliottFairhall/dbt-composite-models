@@ -24,8 +24,7 @@ the project-wide tests, the shared settings, the tooling, the check scripts and 
   `dbt build --project-dir ../composite_projects/orders --profiles-dir .` (what it reads must be built already).
 
 **Status: built and tested with made-up data on DuckDB, and as a dbt project inside Snowflake on a trial account
-(12 December 2026).** Not yet run on real feeds. The existing SQL scripts are unchanged. To publish and run it, see
-[Running the dbt projects inside Snowflake](../../docs/DEPLOYMENT.md#running-the-dbt-projects-inside-snowflake).
+(12 December 2026).** Not yet run on real feeds. To publish and run it, see [operations](docs/operations.md#first-run-on-snowflake).
 
 **Documentation:** [docs/](docs/README.md) has the architecture, how the models combine (with queries), a page per
 domain generated from the code, data quality, metadata, operations and a glossary.
@@ -403,4 +402,4 @@ newest load may be.
 
 No model sets a clustering key. Once tables hold real data, `dbt run-operation auto_cluster_review` reports which are
 worth handing to Snowflake's automatic clustering; add `--args '{apply: true}'` to apply it to the candidates. See
-[macros/auto_clustering.sql](macros/auto_clustering.sql) for the tests, the limits and the grant it needs.
+[composite_core/macros/auto_clustering.sql](../composite_core/macros/auto_clustering.sql) for the tests, the limits and the grant it needs.

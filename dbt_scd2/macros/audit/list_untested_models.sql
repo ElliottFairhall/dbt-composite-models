@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% macro list_untested_models(path_contains='') %}
   {% if execute %}
     {% set tested = [] %}

@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% macro null_count(column_name) %}
   {{ return(adapter.dispatch('null_count')(column_name)) }}
 {% endmacro %}

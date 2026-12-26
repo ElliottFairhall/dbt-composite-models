@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% test no_all_null_columns(model, exclude=[]) %}
 {%- set skip = exclude | map('upper') | list -%}
 select column_name

@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
+{#- Cases: run_reusable_checks.py. -#}
 {% test row_count_matches_legacy(model, tolerance_pct=0) %}
 {%- set legacy = get_model_meta(model, 'legacy_table') -%}
 {%- if execute and legacy is none -%}
