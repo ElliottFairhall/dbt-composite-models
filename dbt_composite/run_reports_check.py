@@ -1,7 +1,7 @@
 """Reports that depend on dates, against hand-written cases with known answers.
 
 Subscription retention, churn and daily figures, days in a status, monthly headcount
-and 7-day windows. Run with the snowflake-codebase environment::
+and 7-day windows. Run with the project environment::
 
     python run_reports_check.py
 """

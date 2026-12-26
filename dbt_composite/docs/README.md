@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-09 · commit fa58582ac
 
-Documentation for `solutions/dbt_composite`. The [project README](../README.md) is the short overview and the commands.
+Documentation for `dbt_composite`. The [project README](../README.md) is the short overview and the commands.
 
 | Read | When you want |
 | --- | --- |
@@ -19,7 +19,6 @@ Documentation for `solutions/dbt_composite`. The [project README](../README.md) 
 | [diagrams/](diagrams/) | The draw.io sources and PNGs: data flow, link resolution, metadata flow |
 | [mapping/](mapping/README.md) | Feed to model, original table to model, and column-level source-to-target mapping, with CSV |
 | [dictionary/](dictionary/README.md) | Every column of every model: type, role, description, rules, with CSV |
-| [testing-plan.md](testing-plan.md) | What has been tested, what is outstanding and in what order |
 | [testing-coverage.md](testing-coverage.md) | Each model: what compares its figures, generated |
 | [glossary.md](glossary.md) | Technical terms |
 | [glossary-business.md](glossary-business.md) | Business terms: domains, entities, common attributes, acronyms |

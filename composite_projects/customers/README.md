@@ -25,7 +25,7 @@ What is known about a customer beyond the record itself: loyalty memberships and
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/customers --profiles-dir .

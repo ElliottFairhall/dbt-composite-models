@@ -1,6 +1,6 @@
 """Reconcile figures in the models built on the trial account. Read only.
 
-Run after ``EXECUTE DBT PROJECT ... ARGS = 'build';``, with the snowflake-codebase
+Run after ``EXECUTE DBT PROJECT ... ARGS = 'build';``, with the project
 environment::
 
     python run_trial_check.py              # connection "trial"

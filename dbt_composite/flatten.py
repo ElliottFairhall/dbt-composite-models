@@ -1,6 +1,6 @@
 """Put the split projects back together as one dbt project, in a folder of their own, to run the figure checks fast.
 
-The models are separate projects (see docs/split-plan.md). Building them takes one dbt run each, so a check that
+The models are separate projects. Building them takes one dbt run each, so a check that
 runs a handful of commands pays for dozens of dbt start-ups. The figure checks are about what the models
 calculate, not about where they live, so they run on this flat copy: every project's models in a folder per
 project, the published sources turned back into refs. The checks that are about the split itself (the sample

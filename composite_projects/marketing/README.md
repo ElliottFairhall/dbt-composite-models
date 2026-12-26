@@ -48,7 +48,7 @@ Marketing activity and its results: campaigns, ads, audiences, offers, creatives
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/marketing --profiles-dir .

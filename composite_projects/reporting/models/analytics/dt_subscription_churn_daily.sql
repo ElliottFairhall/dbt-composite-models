@@ -1,4 +1,3 @@
--- From sql_scripts/40_ANALYTICS_DB/V033__dynamic_tables_wave1/V01439__DT_SUBSCRIPTION_CHURN_DAILY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains') and 'subscriptions' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

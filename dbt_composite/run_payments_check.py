@@ -1,7 +1,7 @@
 """The four payments reports against hand-written payments, attempts and disputes.
 
 Two currencies, a declined attempt, and disputes raised on a day with no transactions.
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_payments_check.py
 """

@@ -1,6 +1,6 @@
 """Commission, incident, lease, risk and emission reports against hand-written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_incident_lease_risk_check.py
 """

@@ -1,7 +1,7 @@
 """Actuals, budget and forecast for a year, against hand-written figures.
 
 Six months finished as of 15 July: one loaded forecast, run rate elsewhere, and a
-line that has a budget but nothing posted. Run with the snowflake-codebase
+line that has a budget but nothing posted. Run with the project
 environment::
 
     python run_finance_forecast_check.py

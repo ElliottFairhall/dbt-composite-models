@@ -165,7 +165,7 @@ def readme(
     page += [
         "## Build and test",
         "",
-        "From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):",
+        "From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):",
         "",
         "```bash",
         f"dbt build --project-dir ../composite_projects/{project} --profiles-dir .",

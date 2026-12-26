@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/PAID_MEDIA/V039__views_wave1/V01475__VW_PAID_MEDIA_PLATFORM_SUMMARY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('paid_media' in var('domains'))),
     materialized='view'

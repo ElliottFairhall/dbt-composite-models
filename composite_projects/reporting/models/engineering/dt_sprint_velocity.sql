@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/ENGINEERING/V033__dynamic_tables_wave1/V01607__DT_SPRINT_VELOCITY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('engineering' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

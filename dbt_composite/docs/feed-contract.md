@@ -30,14 +30,14 @@ what testing found; the column lists are in `models/sources.yml`.
   ever sent, or the run stops rather than lose history.
 - **A deleted record is sent with `is_deleted = TRUE` and nothing otherwise.** Sending `FALSE` on every row would give
   every record with history a new version. The row is never removed; deleted rows are left out of totals and current
-  lists, and past periods keep them (decision D1).
+  lists, and past periods keep them.
 - **A fact may arrive before its dimension.** The row is kept pointing at the unknown member and shows in
   `warn_unresolved_links` until the record arrives; the link then resolves by itself.
 
 ## Money, dates and currency
 
-- **Order lines carry `currency_code`** and are converted to USD at the Average rate of the order's day (D13). Sales are
-  before tax (D14). A foreign currency with no rate for the day shows an empty converted amount, never a wrong one.
+- **Order lines carry `currency_code`** and are converted to USD at the Average rate of the order's day. Sales are
+  before tax. A foreign currency with no rate for the day shows an empty converted amount, never a wrong one.
 - **`fact_exchange_rate` supplies a daily rate of each type**: `Average` for income and spend, `Closing` for balances,
   aging and the monthly recurring revenue snapshot.
 - **The ledger's `base_currency_*` amounts are in the group's reporting currency**, converted at posting. The profit and
@@ -45,7 +45,7 @@ what testing found; the column lists are in `models/sources.yml`.
 - **Hours are consistent**: `billable_hours` on a timesheet entry is never more than its `hours`. The rule is a test
   (`billable_hours <= hours`, a warning); the monthly utilisation report subtracts one from the other.
 - **Dates are real dates and timestamps**, not text. Time keys are worked out from the timestamp; do not send them.
-- **Cancelled orders** carry status `Cancelled` or `is_cancelled`; they stay in the fact and out of sales (D12).
+- **Cancelled orders** carry status `Cancelled` or `is_cancelled`; they stay in the fact and out of sales.
 
 ## What the tests will tell you
 

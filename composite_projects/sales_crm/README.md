@@ -39,7 +39,7 @@ The sales process: leads, accounts, contacts, opportunities and their stage chan
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/sales_crm --profiles-dir .

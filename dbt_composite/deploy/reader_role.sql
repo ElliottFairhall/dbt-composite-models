@@ -1,4 +1,4 @@
--- Purpose: a role that can read the dbt_composite reports and nothing else (T14 of the testing plan).
+-- Purpose: a role that can read the dbt_composite reports and nothing else.
 -- Run once by an administrator before the first build; the build then grants SELECT on every report
 -- (the `reader_role` variable names the role; set it to '' to turn the grants off).
 -- Author: data platform team. Date: 2026-12-17.

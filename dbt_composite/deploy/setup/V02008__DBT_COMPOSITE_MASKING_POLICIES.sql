@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Script   : V02008__DBT_COMPOSITE_MASKING_POLICIES.sql
--- Purpose  : Masking policies per data type on the classification tag (hardening plan H5)
+-- Purpose  : Masking policies per data type on the classification tag
 --   Unmasked: @DBT_ROLE@ (it refreshes the dynamic tables, so a masked owner would store masked reports),
 --   @ADMIN_ROLE@, and whoever holds <DOMAIN>_READ_UNMASKED for the domain that owns the table (H6).
 --   Everyone else sees masked text and no value for numbers, dates and the rest.

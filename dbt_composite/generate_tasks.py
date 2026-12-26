@@ -1,4 +1,4 @@
-"""Write the Snowflake task graph that runs the projects as chained jobs (T11, T13.3, T13.4, split plan S7).
+"""Write the Snowflake task graph that runs the projects as chained jobs.
 
 One task per dbt project, each running that project's own project object (published by ``tools/dbt_snowflake.py``),
 starting once the projects it reads have succeeded. The project-wide tests (``COMPOSITE``) run last. A task whose
@@ -29,7 +29,7 @@ DATABASE = "DBT_COMPOSITE_DB"  # these five follow the environment: see use()
 SCHEMA = f"{DATABASE}.DBT_COMPOSITE"
 WAREHOUSE = "COMPUTE_WH"
 # The graph starts once a day at 05:00 UTC. A project that needs its own time of day has no
-# schedule of its own in one graph: give it a second graph with its own root (T13.4).
+# schedule of its own in one graph: give it a second graph with its own root.
 SCHEDULE: str | None = "USING CRON 0 5 * * * UTC"  # None: no schedule, run by hand
 PREFIX = "BUILD_"
 ROOT = (

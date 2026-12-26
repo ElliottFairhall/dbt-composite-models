@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUPPLY_CHAIN/V039__views_wave1/V00330__VIEW_SUPPLY_CHAIN_RISK.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('products' in var('domains') and 'reference_data' in var('domains'))),
     materialized='view'

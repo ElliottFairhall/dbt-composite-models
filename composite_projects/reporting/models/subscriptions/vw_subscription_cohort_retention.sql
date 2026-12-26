@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUBSCRIPTIONS/V039__views_wave1/V01429__VW_SUBSCRIPTION_COHORT_RETENTION.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('subscriptions' in var('domains'))),
     materialized='view'

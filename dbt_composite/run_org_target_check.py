@@ -1,6 +1,6 @@
 """Organisation hierarchy and targets against hand-written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_org_target_check.py
 """

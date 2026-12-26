@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/MARKETING/V039__views_wave1/V00251__VW_STG_CUSTOMER_MEMBERSHIP.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customers' in var('domains') and 'reference_data' in var('domains'))),
     materialized='view'

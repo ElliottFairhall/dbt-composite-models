@@ -1,4 +1,4 @@
-{#- A schema per domain, on Snowflake only (split plan H4; the variable `domain_schemas` turns it off). DuckDB keeps
+{#- A schema per domain, on Snowflake only (the variable `domain_schemas` turns it off). DuckDB keeps
     one schema, so the local checks read every table by its name alone.
 
         <DOMAIN>_STG   staging views and history tables

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUPPLY_CHAIN/V039__views_wave1/V00331__VW_STG_PURCHASE_ORDERS.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('supply_chain' in var('domains'))),
     materialized='view'

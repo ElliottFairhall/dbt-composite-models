@@ -1,8 +1,8 @@
 """The support, hiring and sales pipeline analytics reports against hand-written cases.
 
-Part of testing plan T4. The hiring cases sit in the last whole month and its
+The hiring cases sit in the last whole month and its
 neighbours, so that the monthly reports compare calendar months whatever day
-this runs. Run with the snowflake-codebase environment::
+this runs. Run with the project environment::
 
     python run_hiring_support_figures_check.py
 """

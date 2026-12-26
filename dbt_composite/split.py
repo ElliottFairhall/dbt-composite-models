@@ -1,4 +1,4 @@
-"""The rules for splitting dbt_composite into one dbt project per domain (see docs/split-plan.md).
+"""The rules for splitting dbt_composite into one dbt project per domain.
 
 A *project* is a domain folder under ``models/``; the sector extensions under ``models/sectors/``
 are one project each (``sectors_food_service`` and so on). Everything here works on the parsed

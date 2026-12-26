@@ -1,7 +1,7 @@
 """Attribution of orders to campaign clicks, against hand-written cases.
 
 Signed-in and earlier anonymous sessions, consent, shared browsers and devices, the
-edges of the window, and totals. Run with the snowflake-codebase environment::
+edges of the window, and totals. Run with the project environment::
 
     python run_attribution_check.py
 """

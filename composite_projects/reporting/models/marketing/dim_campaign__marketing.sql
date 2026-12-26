@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/MARKETING/V030__tables/V00235__DIM_CAMPAIGN.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains'))),
     materialized='view'

@@ -1,8 +1,8 @@
 """Awkward feed rows: two rows for one key, and two rows for one key at the same time.
 
-Part of testing plan T8. A dimension feed can send a record twice. The later load wins;
+A dimension feed can send a record twice. The later load wins;
 when two rows tie on every time, the same row must win however the rows arrive. Run with
-the snowflake-codebase environment::
+the project environment::
 
     python run_edge_rows_check.py
 """

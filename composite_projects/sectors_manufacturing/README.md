@@ -26,7 +26,7 @@ Manufacturing specifics: equipment, bills of material, work orders, maintenance 
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/sectors_manufacturing --profiles-dir .

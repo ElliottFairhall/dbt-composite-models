@@ -1,9 +1,9 @@
 """Daily product activity, feature adoption and weekly retention against hand-written cases.
 
-Part of testing plan T4. Written for the product team: how many identified people are active
+Written for the product team: how many identified people are active
 each day on each platform, how much of that is anonymous traffic, how many use a feature
 out of those active on their plan, and how many of each week's new users come back in the
-weeks after. Run with the snowflake-codebase environment::
+weeks after. Run with the project environment::
 
     python run_product_activity_figures_check.py
 """

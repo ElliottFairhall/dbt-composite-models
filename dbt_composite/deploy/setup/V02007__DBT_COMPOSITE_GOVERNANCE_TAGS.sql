@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Script   : V02007__DBT_COMPOSITE_GOVERNANCE_TAGS.sql
--- Purpose  : Classification tags for dbt_composite (hardening plan H5), and the right to set them
+-- Purpose  : Classification tags for dbt_composite, and the right to set them
 -- Author   : Elliott Fairhall
 -- Date     : 2026-12-20
 -- =============================================================================

@@ -131,8 +131,7 @@ ______________________________________________________________________
 ## How this was built
 
 Built with Claude Code as a complementary tool. Elliott Fairhall is the author and is the person who debugs, tests and
-uses it. This repository is a generated copy of a private working repository, so changes are made there and copied here.
-Some documents link to deployment notes that are not part of this copy.
+uses it.
 
 ______________________________________________________________________
 

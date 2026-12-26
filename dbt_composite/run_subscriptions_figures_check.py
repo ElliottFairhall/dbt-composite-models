@@ -1,9 +1,9 @@
 """Revenue movements, subscription health and cohort retention against hand-written cases.
 
-Part of testing plan T4. Written for the revenue and customer success teams: what recurring
+Written for the revenue and customer success teams: what recurring
 revenue was won, lost and changed each day (in dollars, whatever the currency), which live
 subscriptions are at risk and what is paid, and how many of each month's new subscriptions
-and how much of their revenue is still there later. Run with the snowflake-codebase
+and how much of their revenue is still there later. Run with the project
 environment::
 
     python run_subscriptions_figures_check.py

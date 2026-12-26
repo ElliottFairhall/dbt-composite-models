@@ -1,7 +1,7 @@
 """The ledger, aging and trial balance reports against hand-written cases.
 
-Part of testing plan T4. Ageing is as of today, so the cases are placed by days
-before and after today. Run with the snowflake-codebase environment::
+Ageing is as of today, so the cases are placed by days
+before and after today. Run with the project environment::
 
     python run_ledger_figures_check.py
 """

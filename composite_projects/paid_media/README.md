@@ -28,7 +28,7 @@ Paid advertising on external platforms: accounts, campaigns, ads, and daily deli
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/paid_media --profiles-dir .

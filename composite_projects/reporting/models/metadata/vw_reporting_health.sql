@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/METADATA/V039__views_wave1/V00279__VW_REPORTING_HEALTH.sql
 {{ config(
     enabled=var('reporting', true),
     materialized='view'

@@ -1,10 +1,10 @@
 """Labour, pay, reviews, training and survey reports against hand-written cases.
 
-Part of testing plan T4. Written for the people who run the shifts and the payroll
+Written for the people who run the shifts and the payroll
 (what labour cost, in which place and month, and what was paid in dollars), and
 for HR (how reviews move, who has been trained and how engaged people are). All
 the dates sit in the last whole month, with a second month before it for trends.
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_workforce_figures_check.py
 """

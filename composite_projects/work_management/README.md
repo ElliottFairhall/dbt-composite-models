@@ -28,7 +28,7 @@ Projects and the work inside them: projects, sprints, work items and their statu
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/work_management --profiles-dir .

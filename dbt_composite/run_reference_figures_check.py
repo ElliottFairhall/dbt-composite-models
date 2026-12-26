@@ -1,8 +1,8 @@
 """Customer value segments and the business unit hierarchy against hand-written cases.
 
-Part of testing plan T4. Written for marketing (who is worth what, who has gone quiet, who
+Written for marketing (who is worth what, who has gone quiet, who
 can be contacted) and for finance (where each business unit sits, for roll-ups). Run with
-the snowflake-codebase environment::
+the project environment::
 
     python run_reference_figures_check.py
 """

@@ -68,7 +68,7 @@ vars:
   # retail_calendar: {pattern: [4, 4, 5], year_end_month: 1, week_end_day: 6, year_end_rule: nearest}
   #   pattern: weeks in each period of a quarter; year_end_month: month the year ends in;
   #   week_end_day: last day of the week, 1 = Monday to 7 = Sunday; year_end_rule: nearest (to the month end) or last
-  # read by the scd2 materialization shared from solutions/dbt_scd2
+  # read by the scd2 materialization shared from dbt_scd2
   # `latest` (the standard): each load adds the newest version of a record. `rebuild`: every version in the feed is
   # kept, including late ones, which needs a feed that keeps every row it was sent (a rebuild that would lose
   # history stops the run).
@@ -264,7 +264,7 @@ models:
     # table and column descriptions in the model yml become Snowflake comments
     +persist_docs: {relation: true, columns: true}
     # A rebuilt table loses change tracking, and the dynamic tables on top of it then cannot refresh.
-    # and a rebuilt one loses its classification tags, so they are set again (hardening plan H5)
+    # and a rebuilt one loses its classification tags, so they are set again
     +post-hook:
       - "{{ keep_change_tracking() }}"
       - "{{ classify_columns() }}"

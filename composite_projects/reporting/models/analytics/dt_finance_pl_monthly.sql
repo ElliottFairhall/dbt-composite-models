@@ -1,4 +1,3 @@
--- From sql_scripts/40_ANALYTICS_DB/V033__dynamic_tables_wave1/V00704__DT_FINANCE_PL_MONTHLY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('finance' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

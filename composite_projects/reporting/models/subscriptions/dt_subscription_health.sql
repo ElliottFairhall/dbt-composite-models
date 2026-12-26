@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUBSCRIPTIONS/V033__dynamic_tables_wave1/V01427__DT_SUBSCRIPTION_HEALTH.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('subscriptions' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

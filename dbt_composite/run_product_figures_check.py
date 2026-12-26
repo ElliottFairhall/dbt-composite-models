@@ -1,6 +1,6 @@
-"""The stock and budget reports against hand-written cases (testing plan T4).
+"""The stock and budget reports against hand-written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_product_figures_check.py
 """

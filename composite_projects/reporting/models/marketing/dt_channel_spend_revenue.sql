@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/MARKETING/V033__dynamic_tables_wave1/V00255__DT_CHANNEL_SPEND_REVENUE.sql
 {#- Full refresh: Snowflake fails to load this one incrementally (internal error, December 2026). -#}
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customers' in var('domains') and 'marketing' in var('domains') and 'orders' in var('domains') and 'reference_data' in var('domains'))),

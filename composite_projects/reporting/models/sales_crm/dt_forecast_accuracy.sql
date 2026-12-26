@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SALES_CRM/V033__dynamic_tables_wave1/V01387__DT_FORECAST_ACCURACY.sql
 {#- Full refresh: Snowflake fails to load this one incrementally (internal error, December 2026). -#}
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains') and 'sales_crm' in var('domains'))),

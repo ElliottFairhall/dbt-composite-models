@@ -1,6 +1,6 @@
 """Debt, plant, forecast, marketing and build reports against hand-written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_debt_plant_marketing_check.py
 """

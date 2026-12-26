@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/PAID_MEDIA/V033__dynamic_tables_wave1/V01474__DT_CREATIVE_PERFORMANCE.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('paid_media' in var('domains') and 'reference_data' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference (Claude Doc), added 2026-12-01. Cases: run_reusable_checks.py. -#}
+{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
 {% test fingerprint_matches(model, compare_model, columns) %}
 {%- set cols = columns | join(', ') -%}
 select a.fp as model_fp, b.fp as compare_fp

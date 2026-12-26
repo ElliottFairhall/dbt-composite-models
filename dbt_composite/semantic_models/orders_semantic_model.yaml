@@ -1,5 +1,5 @@
 # Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
-# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/ORDERS/V064__semantic_models/orders_semantic_model.yaml
+# have are fixed or removed.
 name: orders_semantic_model
 description: Semantic model for Orders domain, covering sales, customers, and products.
 tables:

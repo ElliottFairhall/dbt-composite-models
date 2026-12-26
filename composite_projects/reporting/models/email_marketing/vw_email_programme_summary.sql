@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/EMAIL_MARKETING/V039__views_wave1/V01522__VW_EMAIL_PROGRAMME_SUMMARY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('email_marketing' in var('domains'))),
     materialized='view'

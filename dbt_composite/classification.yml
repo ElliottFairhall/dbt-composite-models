@@ -1,4 +1,4 @@
-# Which columns hold personal or sensitive data (hardening plan H5). One dictionary by column name, because the same
+# Which columns hold personal or sensitive data. One dictionary by column name, because the same
 # column recurs in staging, history, dimension and report tables. generate_projects.py turns it into
 # composite_core/macros/classification_list.sql, and run_classification_check.py fails on a column that looks
 # personal and is in neither `columns` nor `not_personal`.

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/PRODUCTS/V033__dynamic_tables_wave1/V00713__DT_PRODUCT_PERFORMANCE_DAILY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('orders' in var('domains') and 'products' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

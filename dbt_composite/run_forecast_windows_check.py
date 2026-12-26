@@ -1,7 +1,7 @@
 """Forecast windows at the dates where they are most likely to be wrong.
 
 Month, quarter and fiscal year ends, a leap day and a week that crosses a year. Run
-with the snowflake-codebase environment::
+with the project environment::
 
     python run_forecast_windows_check.py
 """

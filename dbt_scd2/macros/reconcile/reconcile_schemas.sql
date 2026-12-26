@@ -1,4 +1,4 @@
-{#- From the dbt macro library reference (Claude Doc), added 2026-12-01. Cases: run_reusable_checks.py. -#}
+{#- From the dbt macro library reference Cases: run_reusable_checks.py. -#}
 {% macro reconcile_schemas(left_db, left_schema, right_db, right_schema, exclude=[], fail_on_mismatch=true) %}
   {% if not execute %}{{ return('') }}{% endif %}
 

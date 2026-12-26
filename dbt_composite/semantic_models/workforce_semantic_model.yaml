@@ -1,5 +1,5 @@
 # Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
-# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/WORKFORCE/V064__semantic_models/workforce_semantic_model.yaml
+# have are fixed or removed.
 name: workforce_semantic_model
 description: Semantic model for Workforce domain, covering payroll, headcount, and sentiment.
 tables:

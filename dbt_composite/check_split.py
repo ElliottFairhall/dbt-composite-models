@@ -4,7 +4,7 @@
     python check_split.py --check    # same, and exit 1 if any rule is broken
 
 Parses the project itself (every domain on, reports included) unless ``--manifest`` names one.
-See docs/split-plan.md and split.py.
+See split.py.
 """
 
 from __future__ import annotations

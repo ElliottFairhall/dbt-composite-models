@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUBSCRIPTIONS/V033__dynamic_tables_wave1/V01428__DT_MRR_MOVEMENT_DAILY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains') and 'subscriptions' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

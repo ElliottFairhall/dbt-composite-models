@@ -1,6 +1,6 @@
 """Forecasts saved in March, scored in July, against hand-written figures.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_forecast_snapshot_check.py
 """

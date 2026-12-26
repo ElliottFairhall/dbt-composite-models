@@ -1,7 +1,7 @@
-"""The customer reports against hand-written cases (testing plan T4).
+"""The customer reports against hand-written cases.
 
 Two members, their loyalty activity, scores and orders. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_customer_figures_check.py
 """

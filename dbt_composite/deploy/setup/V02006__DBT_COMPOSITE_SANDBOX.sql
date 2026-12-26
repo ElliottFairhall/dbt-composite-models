@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Script   : V02006__DBT_COMPOSITE_SANDBOX.sql
--- Purpose  : Databases and grants for solutions/dbt_composite to build beside the
+-- Purpose  : Databases and grants for dbt_composite to build beside the
 --            native tables: its output, and empty copies of the feeds it reads
 -- Author   : Elliott Fairhall
 -- Date     : 2026-12-12

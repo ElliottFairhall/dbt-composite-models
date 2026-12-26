@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/CUSTOMER_SERVICE/V033__dynamic_tables_wave1/V00710__DT_AGENT_PERFORMANCE_WEEKLY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customer_service' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

@@ -1,8 +1,8 @@
-"""Reports against hand-written cases, one domain at a time (testing plan T4).
+"""Reports against hand-written cases, one domain at a time.
 
 Each expected figure is worked out from the rows below and from what the report says it
 measures, not copied from what it returns. Customer service, email marketing,
-engineering and locations. Run with the snowflake-codebase environment::
+engineering and locations. Run with the project environment::
 
     python run_figures_check.py
 """

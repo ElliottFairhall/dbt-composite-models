@@ -65,7 +65,7 @@ Tried on the trial account on 17 December 2026, running the project as `DBT_ROLE
 - `IMPORTED PRIVILEGES` on the `SNOWFLAKE` database, for `fact_report_usage`. Without it the `metadata` job fails with
   "Object 'SNOWFLAKE.ACCOUNT_USAGE.ACCESS_HISTORY' does not exist or not authorized"; with it the job passes. The view
   also needs an Enterprise edition account;
-- the existing `DBT_ROLE` script in `sql_scripts` was written for `solutions/dbt_scd2`, not for this project.
+- the existing `DBT_ROLE` script in `sql_scripts` was written for `dbt_scd2`, not for this project.
 
 ### Reader role
 
@@ -121,7 +121,7 @@ when the projects it reads have succeeded. `BUILD_FEEDS` (the feed tests) is the
 
 `classification.yml` lists, by column name, what each personal or sensitive column holds (name, email, pay and so on).
 On Snowflake every build tags those columns, and the masking policies hang off the tag, so a tagged column is masked
-without any per-table work. Policies and tags are deployed by `sql_scripts/90_DEMO_DB/DBT_COMPOSITE` (V02007, V02008);
+without any per-table work. Policies and tags are deployed separately;
 deploy them before the first build, or turn tagging off with `--vars '{classification: false}'`.
 
 Values are in the clear for `DBT_ROLE` (it refreshes the dynamic tables), `DATA_PLATFORM_ADMIN`, and holders of
@@ -131,7 +131,7 @@ Failed-test rows (`DBT_TEST__AUDIT`) are not tagged: grant that schema to nobody
 
 ## Roles
 
-`generate_roles.py` writes the roles (`sql_scripts/90_DEMO_DB/DBT_COMPOSITE/V004__roles/V02009`), deployed by the
+`generate_roles.py` writes the roles, deployed by the
 pipeline. Per domain: access roles hold the grants, job roles are built from them.
 
 | Job role | Holds | Can |
@@ -189,7 +189,7 @@ report that cannot be refreshed is logged and the build carries on.
 
 ## First run on Snowflake
 
-Done on a trial account with made-up feeds; [testing-plan.md](testing-plan.md) says what is still to test.
+Done on a trial account with made-up feeds; [testing-coverage.md](testing-coverage.md) lists what each model is compared against.
 On another account, a sensible order, each step checked before the next:
 
 1. In `metadata`, `dbt run --select dbt_run_log`; then build `feeds`, `reference_data`, `shared` and `orders` with
@@ -305,7 +305,7 @@ To change one, edit the `description:` in the yml and rebuild the model; then ru
 
 Checked on DuckDB: `run_all_domains.py` compares 3,818 table and column comments against the yml after a build. Not
 checked on Snowflake. TODO: verify there that comments appear on the incremental facts after a `merge`, on the dynamic
-tables, and on the `ods_*` tables, whose SCD2 materialisation is shared with `solutions/dbt_scd2` and may not call
+tables, and on the `ods_*` tables, whose SCD2 materialisation is shared with `dbt_scd2` and may not call
 `persist_docs`. Every column now has a description. 47 of them were drafted from the column name (marked *curated* in the dictionary) and need an owner to confirm them.
 
 ## dbt v2

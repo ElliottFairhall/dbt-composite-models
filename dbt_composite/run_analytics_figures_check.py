@@ -1,7 +1,7 @@
 """The email, engineering and marketing return analytics reports against hand-written cases.
 
-Part of testing plan T4. The cases sit mid-month, so that the monthly reports never
-straddle a month end whatever day this runs. Run with the snowflake-codebase environment::
+The cases sit mid-month, so that the monthly reports never
+straddle a month end whatever day this runs. Run with the project environment::
 
     python run_analytics_figures_check.py
 """

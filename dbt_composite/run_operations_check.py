@@ -1147,7 +1147,7 @@ def delete_at_source(run: Run) -> bool:
 
 
 def check_deleted_rows(run: Run) -> None:
-    """D1: nothing is removed, and deleted rows leave totals and current lists."""
+    """Nothing is removed, and deleted rows leave totals and current lists."""
     check("deleted rows: the project builds", delete_at_source(run), True)
     check(
         "deleted line: still in the fact, flagged",

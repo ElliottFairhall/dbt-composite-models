@@ -1,4 +1,4 @@
-"""Move domain folders out of dbt_composite into projects of their own (see docs/split-plan.md).
+"""Move domain folders out of dbt_composite into projects of their own.
 
     python split_project.py demo reference_data data_quality shared feeds     # move these
     python split_project.py --dry-run orders                                  # say what would change

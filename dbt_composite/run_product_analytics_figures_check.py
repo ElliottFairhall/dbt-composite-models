@@ -1,8 +1,8 @@
 """The loyalty, product usage, retention, feature adoption and stock health reports.
 
-Part of testing plan T4, against hand-written cases. The retention and usage
+Checked against hand-written cases. The retention and usage
 cases are placed by days before today, since retention is only known once the
-days have passed. Run with the snowflake-codebase environment::
+days have passed. Run with the project environment::
 
     python run_product_analytics_figures_check.py
 """

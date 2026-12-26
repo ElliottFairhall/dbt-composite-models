@@ -1,7 +1,7 @@
 """Bank, lead, quote and leave models against hand-written cases.
 
 Each expected figure is worked out from the rows below. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_bank_sales_leave_check.py
 """

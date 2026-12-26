@@ -632,13 +632,13 @@ def legacy_page(
     lines = [
         "# Original table to model mapping",
         "",
-        "Each table in `sql_scripts/30_MODELS_DB` and the dbt model that replaces it. Columns not carried over are listed so "
+        "Each original table and the dbt model that replaces it. Columns not carried over are listed so "
         "nothing disappears unnoticed. Back to the [mapping index](README.md).",
         "",
         "Tables shown as *not rebuilt*: the three `MARKETING` customer tables duplicate their `CUSTOMERS` namesakes, which are "
         "rebuilt (the report that read `MARKETING.FACT_CUSTOMER_TOUCHPOINT` now reads the `customers` one); "
         "`ETL_BATCH_LOG`, `SEMANTIC_MODEL_REGISTRY` and the table governance tables are operational and have no feed. "
-        "TODO: verify each decision with the owner.",
+        "TODO: verify that none of these is needed.",
         "",
         "| Original table | New model | Original columns | Carried | Not carried |",
         "| --- | --- | --- | --- | --- |",

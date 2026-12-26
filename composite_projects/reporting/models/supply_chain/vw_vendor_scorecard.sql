@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUPPLY_CHAIN/V039__views_wave1/V00332__VW_VENDOR_SCORECARD.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('products' in var('domains') and 'reference_data' in var('domains') and 'supply_chain' in var('domains'))),
     materialized='view'

@@ -1,7 +1,7 @@
 """The profit and loss, billing, subscription revenue and vendor analytics reports.
 
-Part of testing plan T4, against hand-written cases. Run with the
-snowflake-codebase environment::
+Checked against hand-written cases. Run with the
+project environment::
 
     python run_finance_analytics_figures_check.py
 """

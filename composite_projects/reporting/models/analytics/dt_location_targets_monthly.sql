@@ -1,4 +1,3 @@
--- From sql_scripts/40_ANALYTICS_DB/V033__dynamic_tables_wave1/V01282__DT_LOCATION_TARGETS_MONTHLY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('locations' in var('domains') and 'reference_data' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

@@ -2,8 +2,7 @@
 
 Written by `python generate_test_coverage.py`. Do not edit or tick it by hand.
 A box is ticked when a check script compares the model with expected values,
-which does not mean every column is compared. What to do next is in
-[testing-plan.md](testing-plan.md).
+which does not mean every column is compared.
 
 **346 of 378 ticked.** Staging views and history tables are not
 listed: they are tested with the dimension they feed. Trial results are from

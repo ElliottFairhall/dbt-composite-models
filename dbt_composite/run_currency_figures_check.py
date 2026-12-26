@@ -1,6 +1,6 @@
-"""Order money in one currency and before tax (testing plan T4.10, decisions D13 and D14).
+"""Order money in one currency and before tax.
 
-A shop takes one order in pounds and one in dollars. Run with the snowflake-codebase
+A shop takes one order in pounds and one in dollars. Run with the project
 environment::
 
     python run_currency_figures_check.py

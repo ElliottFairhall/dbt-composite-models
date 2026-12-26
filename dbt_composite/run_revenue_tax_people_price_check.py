@@ -1,7 +1,7 @@
 """Revenue schedule, tax, employee change and price models against hand-written cases.
 
 Each expected figure is worked out from the rows below. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_revenue_tax_people_price_check.py
 """

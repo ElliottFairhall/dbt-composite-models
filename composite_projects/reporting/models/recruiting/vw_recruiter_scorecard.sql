@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/RECRUITING/V039__views_wave1/V01651__VW_RECRUITER_SCORECARD.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('recruiting' in var('domains'))),
     materialized='view'

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/RECRUITING/V033__dynamic_tables_wave1/V01649__DT_TIME_TO_HIRE_WEEKLY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('recruiting' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

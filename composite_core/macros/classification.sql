@@ -1,6 +1,6 @@
-{#- Classification tags, on Snowflake only, when the variable `classification` is on (hardening plan H5). The masking
-    policies are attached to the tag PII_CLASS (sql_scripts/90_DEMO_DB/DBT_COMPOSITE), so tagging a column masks it.
-    The rules come from solutions/dbt_composite/classification.yml through classification_list.sql.
+{#- Classification tags, on Snowflake only, when the variable `classification` is on. The masking
+    policies are attached to the tag PII_CLASS, so tagging a column masks it.
+    The rules come from dbt_composite/classification.yml through classification_list.sql.
 -#}
 {% macro classification_on() %}
   {{- return(target.type == 'snowflake' and var('classification', false)) -}}

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/REFERENCE_DATA/V033__dynamic_tables_wave1/V00325__DT_LOCATION_CAPACITY_UTILIZATION.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('orders' in var('domains') and 'reference_data' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

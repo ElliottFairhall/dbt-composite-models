@@ -1,9 +1,9 @@
 """Pipeline health, source channels, hires by week and the recruiter scorecard against hand-written cases.
 
-Part of testing plan T4. Written for the head of talent (is the pipeline healthy, which channels
+Written for the head of talent (is the pipeline healthy, which channels
 work, how long does hiring take) and for recruiting managers (what each recruiter delivered in the
 last thirty days). The pipeline cases sit in the last whole month and its neighbours; the
-scorecard cases are counted back from today. Run with the snowflake-codebase environment::
+scorecard cases are counted back from today. Run with the project environment::
 
     python run_recruiting_figures_check.py
 """

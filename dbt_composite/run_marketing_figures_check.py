@@ -1,7 +1,7 @@
-"""The marketing reports against hand-written cases (testing plan T4).
+"""The marketing reports against hand-written cases.
 
 Two campaigns, two customers, their orders, promotions, touchpoints and memberships.
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_marketing_figures_check.py
 """

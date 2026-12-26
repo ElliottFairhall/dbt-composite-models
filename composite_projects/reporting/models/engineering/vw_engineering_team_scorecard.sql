@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/ENGINEERING/V039__views_wave1/V01608__VW_ENGINEERING_TEAM_SCORECARD.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('engineering' in var('domains'))),
     materialized='view'

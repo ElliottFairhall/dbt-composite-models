@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/REFERENCE_DATA/V039__views_wave1/V00323__VW_BUSINESS_UNIT_HIERARCHY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains'))),
     materialized='view'

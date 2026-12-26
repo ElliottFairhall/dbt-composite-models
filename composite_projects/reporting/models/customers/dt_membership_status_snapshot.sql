@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/CUSTOMERS/V033__dynamic_tables_wave1/V00266__DT_MEMBERSHIP_STATUS_SNAPSHOT.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customers' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

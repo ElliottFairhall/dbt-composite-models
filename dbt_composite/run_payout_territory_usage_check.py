@@ -1,6 +1,6 @@
 """Payout, territory and usage reports against hand-written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_payout_territory_usage_check.py
 """

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/FINANCE/V033__dynamic_tables_wave1/V01368__DT_AR_AGING_SUMMARY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customer' in var('domains') and 'finance' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

@@ -2,7 +2,7 @@
 
 As of Wednesday 15 July: overdue items, three of the thirteen weeks, one far off, one
 already paid, and two-line documents that must count once. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_cash_forecast_check.py
 """

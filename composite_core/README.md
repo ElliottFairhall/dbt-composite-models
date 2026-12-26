@@ -11,4 +11,3 @@ macro-paths: [../composite_core/macros, ../dbt_scd2/macros, ../dbt_scd2/tests/ge
 
 `tools/dbt_snowflake.py` copies it into the project folder it publishes (a project object has to be self-contained).
 It is versioned with the repository: a change here is a change to every project, so the check run covers all of them.
-See `../dbt_composite/docs/split-plan.md`.

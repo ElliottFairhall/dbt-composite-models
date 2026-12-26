@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/METADATA/V033__dynamic_tables_wave1/V00297__DT_PIPELINE_HEALTH.sql
 {{ config(
     enabled=var('reporting', true),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

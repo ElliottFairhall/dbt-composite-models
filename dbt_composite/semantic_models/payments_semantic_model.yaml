@@ -1,5 +1,5 @@
 # Corrected copy for the composite dbt models: key columns are VARCHAR, and columns the tables do not
-# have are fixed or removed. Original: sql_scripts/30_MODELS_DB/PAYMENTS/V064__semantic_models/payments_semantic_model.yaml
+# have are fixed or removed.
 name: payments_semantic_model
 description: Semantic model for Payments domain, covering transactions, gateways, and disputes.
 tables:

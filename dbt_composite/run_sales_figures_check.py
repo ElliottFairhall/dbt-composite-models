@@ -1,8 +1,8 @@
 """The sales pipeline, forecast, velocity and activity reports against hand-written cases.
 
-Part of testing plan T4. The cases sit in the last whole month, with the busy
+The cases sit in the last whole month, with the busy
 week starting on its first Monday on or after the 8th. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_sales_figures_check.py
 """

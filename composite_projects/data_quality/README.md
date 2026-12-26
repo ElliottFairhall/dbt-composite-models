@@ -20,7 +20,7 @@ Data quality scoring: the metrics each rule produces and the score for each mode
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/data_quality --profiles-dir .

@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/MARKETING/V039__views_wave1/V00252__VW_STG_CUSTOMER_ORDERS.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('orders' in var('domains'))),
     materialized='view'

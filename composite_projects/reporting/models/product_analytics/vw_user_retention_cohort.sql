@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/PRODUCT_ANALYTICS/V039__views_wave1/V01563__VW_USER_RETENTION_COHORT.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('product_analytics' in var('domains'))),
     materialized='view'

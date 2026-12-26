@@ -1,4 +1,3 @@
--- From sql_scripts/40_ANALYTICS_DB/V033__dynamic_tables_wave1/V00703__DT_SALES_PIPELINE_SNAPSHOT.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('sales_crm' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

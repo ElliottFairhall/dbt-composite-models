@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/ENGINEERING/V033__dynamic_tables_wave1/V01606__DT_DORA_METRICS_WEEKLY.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('engineering' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

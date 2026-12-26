@@ -24,7 +24,7 @@ Risk and compliance: the risk register, control tests and data subject requests.
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/risk_compliance --profiles-dir .

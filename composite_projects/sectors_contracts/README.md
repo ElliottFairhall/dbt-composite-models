@@ -21,7 +21,7 @@ Contracts for clients that manage them: the contract, its obligations and the ev
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/sectors_contracts --profiles-dir .

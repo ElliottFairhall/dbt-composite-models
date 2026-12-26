@@ -1,6 +1,6 @@
 """Headcount, safety, benefit, booking and food service reports against written cases.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_people_hospitality_check.py
 """

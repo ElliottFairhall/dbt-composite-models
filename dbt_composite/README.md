@@ -23,8 +23,6 @@ the project-wide tests, the shared settings, the tooling, the check scripts and 
   `dbt build --project-dir /tmp/flat --profiles-dir .`. To run one project:
   `dbt build --project-dir ../composite_projects/orders --profiles-dir .` (what it reads must be built already).
 
-The split, why and what it broke: [docs/split-plan.md](docs/split-plan.md).
-
 **Status: built and tested with made-up data on DuckDB, and as a dbt project inside Snowflake on a trial account
 (12 December 2026).** Not yet run on real feeds. The existing SQL scripts are unchanged. To publish and run it, see
 [Running the dbt projects inside Snowflake](../../docs/DEPLOYMENT.md#running-the-dbt-projects-inside-snowflake).
@@ -68,7 +66,7 @@ live rows carry nothing in that column (`FALSE` would give every record with his
   leaves deleted rows out, including from past periods. Use it in every new model that counts or lists.
 - A legal erasure request is different: the data has to be removed, as a separate and deliberate process.
 
-The `sql_scripts` merge procedures do not pass deletions on yet (testing plan, T3.4).
+The `sql_scripts` merge procedures do not pass deletions on yet.
 
 ## How facts and dimensions stay connected
 
@@ -289,9 +287,9 @@ procedures and column comments, and are now edited by hand. Add or change the ma
 
 All the hand-worked `run_*check.py` scripts below run together, several at a time, with
 `python tools/run_figure_checks.py` from the codebase folder (`-j 2` for two at once, or words from a script's name to
-pick some). It takes about an hour, so the Gitea workflow `figure-checks.yml` runs it once a day (midday) and on request rather
+pick some). It takes about an hour, so it is run on a schedule and on request rather
 than on every push; a script added here is found by its name.
-`run_trial_check.py` reads the models built on the trial account, so the workflow leaves it out; add `--trial` to run
+`run_trial_check.py` reads the models built on the trial account, so the scheduled run leaves it out; add `--trial` to run
 it from a machine that has the `trial` connection.
 
 ```bash

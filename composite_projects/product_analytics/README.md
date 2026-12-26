@@ -28,7 +28,7 @@ How people use the product: users, sessions, events, features, and experiments w
 
 ## Build and test
 
-From `solutions/dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
+From `dbt_composite`, with the dbt environment active and the Snowflake connection variables set (see operations):
 
 ```bash
 dbt build --project-dir ../composite_projects/product_analytics --profiles-dir .

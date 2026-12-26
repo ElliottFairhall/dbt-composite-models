@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/METADATA/V039__views_wave1/V00278__VW_NORMALIZATION_VIEW_SQL.sql
 {{ config(
     enabled=var('reporting', true),
     materialized='view'

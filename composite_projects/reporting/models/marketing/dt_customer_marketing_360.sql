@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/MARKETING/V033__dynamic_tables_wave1/V00256__DT_CUSTOMER_MARKETING_360.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('customer' in var('domains') and 'customer_service' in var('domains') and 'customers' in var('domains') and 'marketing' in var('domains') and 'orders' in var('domains') and 'reference_data' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

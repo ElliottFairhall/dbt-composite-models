@@ -1,9 +1,9 @@
 """Alert, pipeline run, report usage and generated view reports against hand-written cases.
 
-Part of testing plan T4. Written for whoever is on call for the data platform: what broke
+Written for whoever is on call for the data platform: what broke
 and whether it was fixed, how each pipeline ran day by day, how often reports fail, and
 the view definitions that normalise the feeds. The run log is written directly, the way
-the end-of-run hook writes it. Run with the snowflake-codebase environment::
+the end-of-run hook writes it. Run with the project environment::
 
     python run_metadata_figures_check.py
 """

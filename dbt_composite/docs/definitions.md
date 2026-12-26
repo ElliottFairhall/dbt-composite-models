@@ -1,14 +1,13 @@
 # Definitions
 
-What the figures mean in these models, why, and what holds each rule. These are the definitions decided while testing;
-a client deployment may change them, and then the model, its test and this page change together. `D` numbers are
-decisions in [testing-plan.md](testing-plan.md). Check scripts are in this folder's parent.
+What the figures mean in these models, why, and what holds each rule. These are the definitions the models use;
+a client deployment may change them, and then the model, its test and this page change together. Check scripts are in this folder's parent.
 
 ## Every report
 
 | Rule | Definition | Held by |
 | --- | --- | --- |
-| Deleted rows (D1) | A row deleted at source is kept and flagged `is_deleted`. Totals and current lists leave it out, past periods included; transactions stay for audit. A legal erasure is a separate process | `live()` macro; `run_edge_rows_check.py` |
+| Deleted rows | A row deleted at source is kept and flagged `is_deleted`. Totals and current lists leave it out, past periods included; transactions stay for audit. A legal erasure is a separate process | `live()` macro; `run_edge_rows_check.py` |
 | Unknown member | A link that finds nothing points at key `-1`. Reports do not list it as a customer, agent or campaign | `has_unknown_member` test; the figure checks |
 | History | A record's rows total as one record, whichever version they were filed under. Cost, capacity and budget stay those of the day | `current_keys()`; `run_reports_check.py` |
 | Versions kept | The newest version of a record in each load (`history_mode: latest`). `rebuild` keeps every version in the feed, for a client that needs late or in-between changes | `history_matches_stage` test |
@@ -28,11 +27,11 @@ decisions in [testing-plan.md](testing-plan.md). Check scripts are in this folde
 
 | Term | Definition | Held by |
 | --- | --- | --- |
-| Sale | An order line that is not cancelled (`Cancelled` status or `is_cancelled`) and not deleted (D12). `dt_fulfillment_performance` still counts cancellations, since it reports them | `not_cancelled()`; `run_trial_check.py` |
-| Sales and profit | Before tax (D14). What a customer or member paid includes tax | `sales_lines()`; `run_currency_figures_check.py` |
+| Sale | An order line that is not cancelled (`Cancelled` status or `is_cancelled`) and not deleted. `dt_fulfillment_performance` still counts cancellations, since it reports them | `not_cancelled()`; `run_trial_check.py` |
+| Sales and profit | Before tax. What a customer or member paid includes tax | `sales_lines()`; `run_currency_figures_check.py` |
 | Gross sales | Quantity times price; a line counts once however many promotions it has | `run_marketing_figures_check.py` |
 | Refund | The line's refund less its share of tax, so returns and sales compare | `run_currency_figures_check.py` |
-| Reporting currency (D13) | USD, at the Average rate of the order's day. A line with no currency is taken as USD; a foreign line with no rate has empty amounts, never unconverted ones | `sales_lines()`; `run_currency_figures_check.py` |
+| Reporting currency | USD, at the Average rate of the order's day. A line with no currency is taken as USD; a foreign line with no rate has empty amounts, never unconverted ones | `sales_lines()`; `run_currency_figures_check.py` |
 | Amounts not converted | Where a report does not convert, it keeps currencies apart and never adds them | the figure checks |
 
 ## Payments, billing and ledger
@@ -57,8 +56,8 @@ decisions in [testing-plan.md](testing-plan.md). Check scripts are in this folde
 | Term | Definition | Held by |
 | --- | --- | --- |
 | Open pipeline | Each deal once per period, never the sum of daily snapshots | `run_sales_figures_check.py` |
-| Attribution (D8) | A 7-day window; the last campaign click takes the credit and the first is recorded; attributed plus unattributed equals the total | `run_attribution_check.py` |
-| One customer across systems (D7) | Matched automatically by rules that take any source; marketing consent takes the most restrictive answer | `run_identity_check.py` |
+| Attribution | A 7-day window; the last campaign click takes the credit and the first is recorded; attributed plus unattributed equals the total | `run_attribution_check.py` |
+| One customer across systems | Matched automatically by rules that take any source; marketing consent takes the most restrictive answer | `run_identity_check.py` |
 
 ## People and service
 
@@ -69,7 +68,7 @@ decisions in [testing-plan.md](testing-plan.md). Check scripts are in this folde
 | Hiring funnel | A stage is reached if it or any later stage was; a stage nobody reached leaves the next rate empty, not 0% | `run_hiring_support_figures_check.py` |
 | Utilisation | Billable hours over hours worked; billable is never more than worked | test on `fact_timesheet_entry`; `run_workforce_figures_check.py` |
 
-## Forecasting (D10)
+## Forecasting
 
 A forecast loaded from a source wins. Otherwise it is actuals to date, plus what is already committed, plus a run rate;
 there is no statistical model. Each forecast is saved as it was made, so it can be scored once its month has finished.

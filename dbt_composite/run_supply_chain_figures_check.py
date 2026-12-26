@@ -1,9 +1,9 @@
 """Purchasing, receiving, vendor and stock reports against hand-written cases.
 
-Part of testing plan T4. Written for the purchasing team (what was bought, from
+Written for the purchasing team (what was bought, from
 whom, what arrived and what is still due) and the stock controllers (what is on
 hand, what is on the way and what is about to run out). All the dates sit in the
-last whole month. Run with the snowflake-codebase environment::
+last whole month. Run with the project environment::
 
     python run_supply_chain_figures_check.py
 """

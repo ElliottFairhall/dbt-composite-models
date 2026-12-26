@@ -164,38 +164,10 @@ The harness drives three landing batches (customers, keyless products, accounts)
 deduplication, Type 1 overwrites, rebuild mode, idempotent reruns, schema drift, the guards, the audit log, scratch-table
 cleanup, and that the DQ tests fail on deliberately corrupted data.
 
-## Snowflake-codebase integration (Option A & Option B)
-
-- **Flyway prerequisites (`sql_scripts/`):**
-  - `00_ADMIN_DB/OBSERVABILITY/`: `V01989__OBSERVABILITY_SCHEMA.sql` and `V01990__SCD2_OBSERVABILITY_TABLES.sql` (`SCD2_RUN_LOG`, `SCD2_LOCK`)
-  - `00_ADMIN_DB/V004__roles/V02005__PII_ACCESS_ROLE.sql`: the role the `MASK_PII_*` policies recognise (through `IS_ROLE_IN_SESSION`)
-  - `90_DEMO_DB/SCD2_DEMO/V004__roles/V01996__DBT_ROLE.sql`: grants to `DBT_ROLE` on named objects only (the account bootstrap creates the role)
-  - `30_MODELS_DB/SALES_CRM/V030__tables/V02004__DIM_ACCOUNT_TYPE1_LOG.sql`: masked Type 1 change log
-  - `90_DEMO_DB/SCD2_DEMO/V026__schemas/V01992__SCD2_DEMO_SCHEMA.sql`: standalone demo schema for Option A (`--target snowflake`)
-  - `10_RAW_DB/`: bootstrap plus `RAW_DB.REFERENCE_DATA.CUSTOMER` (`V01993`), `RAW_DB.PRODUCTS.PRODUCT` (`V01994`), and `RAW_DB.SALES_CRM.ACCOUNT` (`V01995`)
-- **Option B (`models/enterprise/`):** Targets `INTEGRATED_DB` views (`VW_DBT_STG_DIM_*`) and `MODELS_DB` SCD2 tables (`DIM_CUSTOMER`, `DIM_PRODUCT`, `DIM_ACCOUNT`) when enabled:
-  ```bash
-  dbt build --select path:models/enterprise --target snowflake_enterprise --vars '{enable_enterprise: true}'
-  ```
-  Pass `enterprise_source_layer: integrated` to read from `INTEGRATED_DB.STG_DIM_*` instead of `RAW_DB`. A `post-hook` (`scd2_sync_enterprise_cols`) keeps `MD5_HASH`, `EFFECTIVE_FROM_DATE`, `EFFECTIVE_TO_DATE`, and `RECORD_*_TIMESTAMP` aligned with the native Snowflake stored procedures (`SP_LOAD_DIM_*`), which likewise maintain `ROW_KEY`, `HASH_DIFF`, `VALID_FROM`, and `VALID_TO`.
-
-### Sharing the dimensions with the native loads
-
-- Run **one loader at a time** per dimension: suspend `TASK_LOAD_DIM_*` before scheduling the dbt models. The two
-  hash formats differ, so each switch creates one new version of every current row.
-- The dimension scripts backfill `ROW_KEY`, `HASH_DIFF`, `VALID_FROM` and `VALID_TO` on existing rows.
-- `tracked_cols` in each staging model lists the same attributes the native procedure versions on.
-- Customer data passes through `int_enterprise_customer`, which maps source columns to dimension columns. Columns it
-  does not supply stay `NULL` on versions dbt creates.
-- The dimension DDL owns the column types (`allow_type_drift`). To add a column, change the DDL first.
-- `DBT_ROLE` does not own the dimensions and has only read, insert and update rights on them. A new model needs its
-  own grants in `V01996__DBT_ROLE.sql`.
-- `DBT_ROLE` holds `PII_ACCESS_ROLE`. The dbt staging views read unmasked data, so keep reporting roles off them.
 
 ## Limitations
 
-- The history scenarios pass on DuckDB and on Snowflake (trial account, 21 December 2026, signed in as `SVC_DBT`
-  with only `DBT_ROLE`). The `snowflake_enterprise` target (Option B) is not part of them.
+- The history scenarios pass on DuckDB and on Snowflake (trial account, 21 December 2026). The `snowflake_enterprise` target is not part of them.
 - All tracked columns version together. For independent history per column group, split the table (see above).
 - History older than what any source holds cannot be recovered; `scd2_backfill` and `rebuild` can only restore what exists.
 - The lock is advisory: it protects runs that use `lock: true`. Atomicity and the one-current-row check protect all runs.

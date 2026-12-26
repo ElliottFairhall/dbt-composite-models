@@ -82,8 +82,8 @@ Two exceptions are by design:
 
 ## Domains
 
-Each domain is its own dbt project under `solutions/composite_projects/` and reads other domains only through the
-tables they publish ([split-plan.md](split-plan.md)). The `domains` variable still switches domains off, in the
+Each domain is its own dbt project under `composite_projects/` and reads other domains only through the
+tables they publish. The `domains` variable still switches domains off, in the
 one-project copy that `flatten.py` makes or in the pipeline's build. The shared customer dimension is the project
 `shared` and is selected as `customer`. Reports are not gated by domain, so use `reporting: false` for a subset.
 

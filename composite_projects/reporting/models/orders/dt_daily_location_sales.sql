@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/ORDERS/V033__dynamic_tables_wave1/V00231__DT_DAILY_LOCATION_SALES.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('orders' in var('domains') and 'products' in var('domains') and 'reference_data' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),

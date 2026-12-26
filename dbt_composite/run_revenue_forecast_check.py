@@ -2,7 +2,7 @@
 
 As of 15 July: a cancellation ahead, one at the end of its period, a cancelled
 subscription, and open, overdue, won and far-off opportunities. Run with the
-snowflake-codebase environment::
+project environment::
 
     python run_revenue_forecast_check.py
 """

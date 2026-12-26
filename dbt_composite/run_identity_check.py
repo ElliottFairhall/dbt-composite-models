@@ -1,6 +1,6 @@
 """Customer matching against hand-written cases: who shares an ID, and who must not.
 
-Run with the snowflake-codebase environment::
+Run with the project environment::
 
     python run_identity_check.py
 """

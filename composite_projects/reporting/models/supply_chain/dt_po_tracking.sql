@@ -1,4 +1,3 @@
--- From sql_scripts/30_MODELS_DB/SUPPLY_CHAIN/V033__dynamic_tables_wave1/V01377__DT_PO_TRACKING.sql
 {{ config(
     enabled=var('reporting', true) and (var('domains', none) is none or ('reference_data' in var('domains') and 'supply_chain' in var('domains'))),
     materialized=('dynamic_table' if target.type == 'snowflake' else 'table'),
