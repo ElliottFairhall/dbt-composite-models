@@ -19,7 +19,16 @@ import logging
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p / "tools"
+            for p in Path(__file__).resolve().parents
+            if (p / "tools").is_dir()
+        )
+    ),
+)
 
 import composite_layout as layout  # noqa: E402
 import environments  # noqa: E402

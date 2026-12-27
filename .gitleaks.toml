@@ -1,0 +1,9 @@
+# Gitleaks configuration. The default rules apply; only the paths below are allowlisted.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated data dictionary: column names and descriptions, never values. A description such as 'Survey/Question ID' reads as an API key."
+paths = [
+    '''dbt_composite/docs/dictionary/data_dictionary\.csv$''',
+]

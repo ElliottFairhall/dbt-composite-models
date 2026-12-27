@@ -22,7 +22,16 @@ import duckdb
 import flatten
 
 PROJECT = Path(__file__).resolve().parent
-sys.path.insert(0, str(PROJECT.parent.parent / "tools"))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p / "tools"
+            for p in Path(__file__).resolve().parents
+            if (p / "tools").is_dir()
+        )
+    ),
+)
 import composite_layout as layout  # noqa: E402
 
 LOG = logging.getLogger("composite_scenarios")

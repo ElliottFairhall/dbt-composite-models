@@ -162,7 +162,7 @@ Every database, role prefix, warehouse and schedule comes from `environments.yml
 
 ## Tidying up an account
 
-`python tools/tidy_trial.py -c trial` lists what the schema split left behind (old views, report tables and tasks in
+`python tools/tidy_trial.py -c <connection>` lists what the schema split left behind (old views, report tables and tasks in
 `DBT_COMPOSITE`, the retired table, test roles) and changes nothing. Add `--apply` to remove it.
 
 ## Refresh of report tables

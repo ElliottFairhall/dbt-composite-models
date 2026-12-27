@@ -18,7 +18,9 @@ import duckdb
 from run_reporting_check import age_snapshot, create_all
 from run_scenarios import CHECKS, FAILURES, PROJECT, Run, check, layout
 
-sys.path.insert(0, str(PROJECT.parents[1] / "tools"))
+sys.path.insert(
+    0, str(next(p / "tools" for p in PROJECT.parents if (p / "tools").is_dir()))
+)
 
 import sample_data  # noqa: E402
 import sample_transfer  # noqa: E402

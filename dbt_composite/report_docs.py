@@ -22,7 +22,16 @@ from sqlglot import expressions as exp
 
 LOG = logging.getLogger("report_docs")
 PROJECT = Path(__file__).resolve().parent
-sys.path.insert(0, str(PROJECT.parent.parent / "tools"))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p / "tools"
+            for p in Path(__file__).resolve().parents
+            if (p / "tools").is_dir()
+        )
+    ),
+)
 import composite_layout as layout  # noqa: E402
 
 MACRO_MARK = "macro_"  # a macro call renders as (SELECT 1 AS macro_<name>)

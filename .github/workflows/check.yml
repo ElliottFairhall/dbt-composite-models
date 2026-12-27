@@ -1,0 +1,33 @@
+name: Check
+
+# Builds all 31 dbt projects on DuckDB with made-up rows, runs the reports and the
+# history materialisation's scenarios. It needs no Snowflake account.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  duckdb:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: dbt_composite/requirements-dbt.txt
+
+      - name: Install
+        run: pip install -r dbt_composite/requirements-dbt.txt
+
+      - name: Check
+        run: python tools/dbt_pipeline.py check --full

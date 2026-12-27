@@ -20,12 +20,23 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p / "tools"
+            for p in Path(__file__).resolve().parents
+            if (p / "tools").is_dir()
+        )
+    ),
+)
 
 import composite_layout as layout  # noqa: E402
 
 LOG = logging.getLogger("trial_check")
-TOOLS = Path(__file__).resolve().parents[2] / "tools"
+TOOLS = next(
+    p / "tools" for p in Path(__file__).resolve().parents if (p / "tools").is_dir()
+)
 DATABASE = "DBT_COMPOSITE_DB"
 MODEL = re.compile(
     r"\{d\}\.(\w+)"

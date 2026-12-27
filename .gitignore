@@ -7,3 +7,7 @@ dbt_packages/
 *.duckdb.wal
 __pycache__/
 .venv/
+
+# Made-up sample data and rendered setup scripts
+data/
+scratch/

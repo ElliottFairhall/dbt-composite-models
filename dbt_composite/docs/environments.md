@@ -35,15 +35,13 @@ set the repository variable `COMPOSITE_ENVIRONMENT`; unset builds the default.
 ```bash
 python tools/environments.py list
 python tools/environments.py render --env dev --out folder   # read the scripts first; nothing runs
-python tools/environments.py apply -c trial --env dev        # database, roles, tags, masking
-python tools/dbt_snowflake.py <project> -c trial --env dev   # publish a project into it
-python tools/environments.py apply -c trial --env dev --with-tasks   # the task graph, once projects are published
-python tools/teardown_environment.py -c trial --env dev      # lists what removing it would drop; --apply to do it
+python tools/environments.py apply -c <connection> --env dev        # database, roles, tags, masking
+python tools/dbt_snowflake.py <project> -c <connection> --env dev   # publish a project into it
+python tools/environments.py apply -c <connection> --env dev --with-tasks   # the task graph, once projects are published
+python tools/teardown_environment.py -c <connection> --env dev      # lists what removing it would drop; --apply to do it
 ```
 
-The default environment's scripts are also committed under `sql_scripts`, so the pipeline's deploy step sets it up.
-`python tools/environments.py sync` rewrites those copies after the file or a template changes; a test fails until you
-do. Another environment is set up with `apply`, not by the pipeline.
+The default environment is set up with `apply`, like any other.
 
 ## What is left to do by hand
 

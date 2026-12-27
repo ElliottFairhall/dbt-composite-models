@@ -22,7 +22,16 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
+sys.path.insert(
+    0,
+    str(
+        next(
+            p / "tools"
+            for p in Path(__file__).resolve().parents
+            if (p / "tools").is_dir()
+        )
+    ),
+)
 import composite_layout as layout  # noqa: E402
 import generate_projects  # noqa: E402
 

@@ -50,8 +50,10 @@ in [dbt_composite/docs/architecture.md](../dbt_composite/docs/architecture.md#de
   business owner to confirm them.
 - **Some figures in generated pages may be out of date.** This page and the README use counts taken from the files: 31
   projects, 79 dimensions, 116 facts, 3 bridges and 176 reports. A few pages written earlier give other counts.
-- **Some pages refer to files that are not included.** Deployment scripts and guides are not part of this repository, so
-  links to them do not resolve.
+- **The Snowflake steps have not been run from this repository.** [DEPLOYMENT.md](DEPLOYMENT.md) lists what has been run
+  and where. The DuckDB check runs on every push.
+- **A few generator scripts read the author's original SQL scripts**, which are not included. They only matter when
+  regenerating some documents, not for building or deploying.
 
 ## How this project was built
 

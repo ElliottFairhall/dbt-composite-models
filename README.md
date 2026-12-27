@@ -18,6 +18,19 @@ quality thresholds are placeholders. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 ______________________________________________________________________
 
+## Try it
+
+Test everything on DuckDB, with no Snowflake account:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r dbt_composite/requirements-dbt.txt
+python tools/dbt_pipeline.py check --full
+```
+
+To deploy to a Snowflake account, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). It covers the account setup script,
+the environments, the build and loading made-up sample data. No real data is included.
+
 ## Features
 
 - **One dbt project per domain** - 31 projects that read each other's published tables through `source('pub_<project>')`
@@ -83,6 +96,7 @@ dbt-composite-models/
 ├── README.md
 ├── docs/
 │   ├── ARCHITECTURE.md           # Design rationale, project dependencies, known gaps
+│   ├── DEPLOYMENT.md             # Test on DuckDB, deploy to Snowflake
 │   └── diagrams/                 # draw.io sources and PNGs
 ├── composite_projects/           # 31 dbt projects, one per domain
 │   ├── order.yml                 # Build order and what each project reads
@@ -121,6 +135,7 @@ ______________________________________________________________________
 | Read                                                                      | When you want                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                              | The design in one page and what is not done yet         |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)                                  | How to test on DuckDB and deploy to Snowflake           |
 | [dbt_composite/docs/architecture.md](dbt_composite/docs/architecture.md)  | The full architecture: layers, keys, links, decisions   |
 | [dbt_composite/docs/README.md](dbt_composite/docs/README.md)              | The index of all generated and written documentation    |
 | [dbt_composite/docs/dictionary/](dbt_composite/docs/dictionary/README.md) | Every column of every model                             |

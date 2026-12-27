@@ -7,3 +7,7 @@ dbt-bouncer==4.11.0
 sqlfluff==4.6.0  # tools/lint_models.py
 sqlfluff-templater-dbt==4.6.0
 sqlglot>=25  # run_reporting_check.py translates the Snowflake reports for DuckDB
+snowflake-connector-python[pandas]>=3.12  # tools/snowflake_session.py, tools/load_sample_data.py
+duckdb>=1.1  # tools/load_sample_data.py, run_*check.py
+pandas>=2  # tools/load_sample_data.py
+pyyaml>=6  # tools/*.py
