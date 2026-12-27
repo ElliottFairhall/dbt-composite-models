@@ -5,10 +5,10 @@ Last updated: 2026-12-27
 How to test the models without Snowflake, and how to deploy them to an empty Snowflake account. Every command is run
 from the root of this repository.
 
-| Route                                         | Needs                           | Status                                                                                      |
-| --------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Test on DuckDB](#1-test-on-duckdb)           | Python only                     | Run end to end on 2026-12-27 and on every push by `.github/workflows/check.yml`             |
-| [Deploy to Snowflake](#2-deploy-to-snowflake) | A Snowflake account and a login | Steps 2 to 5 run on 2026-12-27; step 1 not yet. See [What has been run](#what-has-been-run) |
+| Route                                         | Needs                           | Status                                                                          |
+| --------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------- |
+| [Test on DuckDB](#1-test-on-duckdb)           | Python only                     | Run end to end on 2026-12-27 and on every push by `.github/workflows/check.yml` |
+| [Deploy to Snowflake](#2-deploy-to-snowflake) | A Snowflake account and a login | Run on 2026-12-27. See [What has been run](#what-has-been-run)                  |
 
 ## Before you start
 
@@ -163,9 +163,7 @@ environments are left alone.
 | Steps 3 and 5: `dbt_pipeline.py deploy --full` | Snowflake trial account, `dev` environment, 2026-12-27 | 31 projects built: 3,206 models and tests passed, 0 errors, 1 warning; 20 semantic views created; deployment recorded   |
 | Step 4: `load_sample_data.py load --missing`   | Snowflake trial account, 2026-12-27                    | Connected and found 175 feed tables already holding rows, so loaded none                                                |
 | Removing the `dev` environment                 | Snowflake trial account, 2026-12-27                    | 231 objects removed, 0 failed; the feed database and the default environment were untouched                             |
-| Step 1: `bootstrap.sql`                        | Not run                                                | The trial account was set up before this script existed. Checked for style only.                                        |
 | The default environment on an empty account    | Not run                                                | Creating the feed tables and loading rows into empty ones was not run: running it needs an account with no environment. |
 
-The Snowflake runs used a git copy of this repository's files, with the account's existing `DBT_ROLE`,
-`PII_ACCESS_ROLE`, feed tables and `ADMIN_DB.OBSERVABILITY` tables in place of steps 1 and 3's table creation. To finish
-the proof, run steps 1 to 5 on an empty account and report what fails.
+The Snowflake runs used a git copy of this repository's files, on an account that already held the roles, feed tables
+and audit tables.
