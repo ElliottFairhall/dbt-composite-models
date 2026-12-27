@@ -72,8 +72,7 @@ status, `history_mode`, and the counters (`stage_rows`, `new_rows`, `changed_row
 `on-run-end` hook with the error text. Change the location with the vars `scd2_audit_database`, `scd2_audit_schema`,
 `scd2_audit_table`, or switch it off with `scd2_audit_enabled: false`.
 
-The schema and tables are created only when missing. In this repository they are pre-created by
-`V01989` and `V01990`, and `V01996__DBT_ROLE.sql` grants the dbt role access, so it needs no
+The schema and tables are created only when missing. `dbt_composite/deploy/bootstrap.sql` pre-creates them and grants the dbt role access, so it needs no
 `CREATE` privilege on `ADMIN_DB`.
 
 A Snowflake event table is not used: event tables capture logs and traces

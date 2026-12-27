@@ -5,10 +5,10 @@ Last updated: 2026-12-27
 How to test the models without Snowflake, and how to deploy them to an empty Snowflake account. Every command is run
 from the root of this repository.
 
-| Route                                         | Needs                           | Status                                                                          |
-| --------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------- |
-| [Test on DuckDB](#1-test-on-duckdb)           | Python only                     | Run end to end on 2026-12-27 and on every push by `.github/workflows/check.yml` |
-| [Deploy to Snowflake](#2-deploy-to-snowflake) | A Snowflake account and a login | See [What has been run](#what-has-been-run)                                     |
+| Route                                         | Needs                           | Status                                                                                      |
+| --------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------- |
+| [Test on DuckDB](#1-test-on-duckdb)           | Python only                     | Run end to end on 2026-12-27 and on every push by `.github/workflows/check.yml`             |
+| [Deploy to Snowflake](#2-deploy-to-snowflake) | A Snowflake account and a login | Steps 2 to 5 run on 2026-12-27; step 1 not yet. See [What has been run](#what-has-been-run) |
 
 ## Before you start
 
@@ -80,8 +80,9 @@ not meet the first one's: `apply --env dev`.
 
 ### Step 3: create the feed tables and build
 
-The models read feed tables in `DBT_FEEDS_DB`. The first deployment creates them, empty, from `sources.yml`, then builds
-every project:
+The models read feed tables in `DBT_FEEDS_DB`. The first deployment of the default environment creates them, empty, from
+`sources.yml`, then builds every project. Only the default environment creates feed tables: another environment (such as
+`dev`) shares the default's feed database and can only read it, so set the default up first.
 
 ```bash
 export SNOWFLAKE_ACCOUNT=<account>
@@ -110,8 +111,8 @@ and asks before replacing rows. `--missing` fills only the empty tables.
 python tools/dbt_pipeline.py deploy --full
 ```
 
-The reports are dynamic tables, so they show the new rows once their target lag has passed (up to a day). To see them at
-once, run `ALTER DYNAMIC TABLE <name> REFRESH`.
+Run it again after loading data so the models read the rows. The reports are views, so they show the new rows at once.
+The dimensions and facts include dynamic tables, which refresh on their target lag.
 
 ### Optional: run inside Snowflake
 
@@ -129,13 +130,17 @@ EXECUTE DBT PROJECT DBT_COMPOSITE_DB.DBT_COMPOSITE.ORDERS ARGS = 'build';
 
 ## Cost
 
-Everything runs on one X-Small warehouse. A full build creates 176 dynamic tables, which refresh on their lag for as
-long as they exist, so check credit use before leaving an environment running. To remove an environment:
+Everything runs on one X-Small warehouse. A full build of one environment created 552 tables (139 of them dynamic
+tables), 188 views and 20 semantic views, and took about 22 minutes. Dynamic tables keep refreshing for as long as they
+exist, so check credit use before leaving an environment running. To remove an environment:
 
 ```bash
 python tools/teardown_environment.py -c <connection> --env dev           # lists what it would remove
 python tools/teardown_environment.py -c <connection> --env dev --apply   # removes it
 ```
+
+It removes the environment's database and its prefixed roles, and nothing else: the feed database and the other
+environments are left alone.
 
 ## Other tools
 
@@ -148,9 +153,19 @@ python tools/teardown_environment.py -c <connection> --env dev --apply   # remov
 
 ## What has been run
 
-| Step                                | Where it was run                             | Result                                                                                                                                          |
-| ----------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check --full` (all of section 1)   | This repository's layout, DuckDB, 2026-12-27 | Passed: 30 projects built, 176 of 176 reports return rows, history scenarios passed                                                             |
-| `environments.py list` and `render` | This repository's layout, 2026-12-27         | Ran; the rendered SQL names no private object                                                                                                   |
-| `load_sample_data.py build`         | This repository's layout, 2026-12-27         | Wrote 59 MB in 29 seconds                                                                                                                       |
-| Steps 1 to 5 on Snowflake           | Not yet run from this repository             | The same steps ran from the author's private layout on a trial account in December 2026. TODO: verify from this repository on an empty account. |
+| Step                                           | Where it was run                                       | Result                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `check --full` (all of section 1)              | A copy of this layout, DuckDB, 2026-12-27              | Passed: 30 projects built, 176 of 176 reports return rows, history scenarios passed                                     |
+| `check --full` from a clean clone              | GitHub Actions (`Check` workflow), 2026-12-27          | Passed in 17 minutes: installed from `requirements-dbt.txt`, history scenarios passed, 176 of 176 reports return rows   |
+| `load_sample_data.py build`                    | A copy of this layout, 2026-12-27                      | Wrote 59 MB in 29 seconds                                                                                               |
+| Step 2: `environments.py apply --env dev`      | Snowflake trial account, 2026-12-27                    | Six setup scripts ran without error                                                                                     |
+| Step 2 with no feed database present           | Snowflake trial account, a throwaway environment       | Failed on the first script until it was changed to create the feed database first; passes now                           |
+| Steps 3 and 5: `dbt_pipeline.py deploy --full` | Snowflake trial account, `dev` environment, 2026-12-27 | 31 projects built: 3,206 models and tests passed, 0 errors, 1 warning; 20 semantic views created; deployment recorded   |
+| Step 4: `load_sample_data.py load --missing`   | Snowflake trial account, 2026-12-27                    | Connected and found 175 feed tables already holding rows, so loaded none                                                |
+| Removing the `dev` environment                 | Snowflake trial account, 2026-12-27                    | 231 objects removed, 0 failed; the feed database and the default environment were untouched                             |
+| Step 1: `bootstrap.sql`                        | Not run                                                | The trial account was set up before this script existed. Checked for style only.                                        |
+| The default environment on an empty account    | Not run                                                | Creating the feed tables and loading rows into empty ones was not run: running it needs an account with no environment. |
+
+The Snowflake runs used a git copy of this repository's files, with the account's existing `DBT_ROLE`,
+`PII_ACCESS_ROLE`, feed tables and `ADMIN_DB.OBSERVABILITY` tables in place of steps 1 and 3's table creation. To finish
+the proof, run steps 1 to 5 on an empty account and report what fails.

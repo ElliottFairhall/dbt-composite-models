@@ -149,6 +149,9 @@ def bootstrap(env: Environment) -> str:
         return ""
     return (
         f"-- The dbt role of environment {env.name}. Its access to the feeds is granted separately.\n"
+        # The feed database may not exist yet: the grants below need it, and it is created again, harmlessly, later.
+        "USE ROLE SYSADMIN;\n"
+        f"CREATE DATABASE IF NOT EXISTS {env.feed_database};\n\n"
         "USE ROLE SECURITYADMIN;\n\n"
         f"CREATE ROLE IF NOT EXISTS {env.dbt_role} COMMENT = 'Builds the composite models in {env.database}';\n"
         f"GRANT ROLE {env.dbt_role} TO ROLE SYSADMIN;\n"
@@ -157,7 +160,7 @@ def bootstrap(env: Environment) -> str:
         f"GRANT USAGE ON FUTURE SCHEMAS IN DATABASE {env.feed_database} TO ROLE {env.dbt_role};\n"
         f"GRANT SELECT ON ALL TABLES IN DATABASE {env.feed_database} TO ROLE {env.dbt_role};\n"
         f"GRANT SELECT ON FUTURE TABLES IN DATABASE {env.feed_database} TO ROLE {env.dbt_role};\n"
-        "-- The history lock and run log (V01990__SCD2_OBSERVABILITY_TABLES.sql).\n"
+        "-- The history lock and run log (created by dbt_composite/deploy/bootstrap.sql).\n"
         f"GRANT USAGE ON DATABASE ADMIN_DB TO ROLE {env.dbt_role};\n"
         f"GRANT USAGE ON SCHEMA ADMIN_DB.OBSERVABILITY TO ROLE {env.dbt_role};\n"
         "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ADMIN_DB.OBSERVABILITY.SCD2_LOCK"

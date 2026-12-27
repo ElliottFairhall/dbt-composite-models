@@ -12,7 +12,7 @@ vars:
   batch: 1              # which landing batch is visible to the raw demo views
   with_phone: false     # schema-drift scenario switch for demo raw_customer
   enable_enterprise: false  # set true when building Option B models against RAW_DB -> MODELS_DB
-  # central run audit table (created on first use or via V01990): ADMIN_DB.OBSERVABILITY.SCD2_RUN_LOG
+  # central run audit table (created on first use or by dbt_composite/deploy/bootstrap.sql): ADMIN_DB.OBSERVABILITY.SCD2_RUN_LOG
   scd2_audit_database: ADMIN_DB
   scd2_audit_schema: OBSERVABILITY
   scd2_audit_table: SCD2_RUN_LOG

@@ -6,8 +6,7 @@
                              scd2_audit_table     (default SCD2_RUN_LOG)
                              scd2_audit_enabled   (default true)
 
-  The schema and table are created only when the table is missing. Where they are pre-created (V01989,
-  V01990) the dbt role needs no CREATE privilege on the audit database.
+  The schema and table are created only when the table is missing. Where they are pre-created (by dbt_composite/deploy/bootstrap.sql) the dbt role needs no CREATE privilege on the audit database.
 -#}
 {% macro scd2_audit_relation() %}
   {{- return(api.Relation.create(
