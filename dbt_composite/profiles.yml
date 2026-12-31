@@ -3,17 +3,18 @@ composite:
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/composite.duckdb"
+      # COMPOSITE_DB_DIR, else DBT_PROFILES_DIR, so a run from another folder leaves no stray files.
+      path: "{{ env_var('COMPOSITE_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/composite.duckdb"
       schema: main
       threads: 1
       attach:
-        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/admin_db.duckdb"   # stands in for ADMIN_DB
+        - path: "{{ env_var('COMPOSITE_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/admin_db.duckdb"   # stands in for ADMIN_DB
           alias: admin_db
-        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/integrated_db.duckdb"
+        - path: "{{ env_var('COMPOSITE_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/integrated_db.duckdb"
           alias: INTEGRATED_DB
-        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/models_db.duckdb"
+        - path: "{{ env_var('COMPOSITE_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/models_db.duckdb"
           alias: MODELS_DB
-        - path: "{{ env_var('COMPOSITE_DB_DIR', '.') }}/feeds_db.duckdb"   # empty test feeds
+        - path: "{{ env_var('COMPOSITE_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/feeds_db.duckdb"   # empty test feeds
           alias: DBT_FEEDS_DB
     # Not run yet. MODELS_DB holds native tables of the same names, so build into another database:
     # tools/dbt_pipeline.py uses DBT_COMPOSITE_DB and picks the key-pair target when a key is given.

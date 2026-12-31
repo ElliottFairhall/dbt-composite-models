@@ -3,11 +3,13 @@ scd2_demo:
   outputs:
     dev:
       type: duckdb
-      path: scd2.duckdb
+      # The files live in SCD2_DB_DIR, else in DBT_PROFILES_DIR (the launchers set it), so a run
+      # started from another folder does not leave empty .duckdb files there.
+      path: "{{ env_var('SCD2_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/scd2.duckdb"
       schema: main
       threads: 1
       attach:
-        - path: admin_db.duckdb   # stands in for Snowflake's ADMIN_DB
+        - path: "{{ env_var('SCD2_DB_DIR', env_var('DBT_PROFILES_DIR', '.')) }}/admin_db.duckdb"   # stands in for Snowflake's ADMIN_DB
           alias: admin_db
     snowflake:
       type: snowflake
